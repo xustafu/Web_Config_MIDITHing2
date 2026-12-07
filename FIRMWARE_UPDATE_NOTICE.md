@@ -29,7 +29,7 @@ The Identity Reply the editor already reads carries `THING_mode` (byte 6).
 | `THING_mode` | Module | Built by the release workflow |
 |---|---|---|
 | 4 | MIDI Thingy (RP2354) | `MidiThingyRP_2354_v<version>.uf2` |
-| 2 | MIDIThing v2 (Teensy 4.0) | `MIDITHING_V2_b4_v<version>.hex` |
+| 2 | MIDIThing v2 (Teensy 4.0) | `MIDIThing2_v<version>.hex` |
 | 3 | `MIDITHINGY` Teensy build | nothing; any file has to be built by hand |
 
 **Offer an update only to a `THING_mode` listed in `latest.json`.** The file names come
@@ -269,8 +269,8 @@ In each pair the first message is the Identity Reply, the second the firmware in
 ## Needed from the firmware/release team
 
 - Who uploads releases to the server (upload plan, section 6).
-- The `build` and `commit` values for `latest.json`: they are in the release run's log, on
-  the line `Firmware version: ..., build N, commit ...`.
+- The `version` block for `latest.json`: copy it from the `version.json` attached to the
+  GitHub release.
 - Installation instructions to link from the notice, one for the `.uf2` and one for the
   `.hex`.
 - The User Manual link, still a placeholder in the Credits text.
