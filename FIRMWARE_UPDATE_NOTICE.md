@@ -3,6 +3,48 @@
 **Status:** to be implemented. Written against branch `WebConfigRP2354` at `48d2fe9`; line
 numbers refer to that commit.
 
+## Changed 2026-12-08: the firmware now reports its chip
+
+**Read this if you saw the earlier version of this document.** The rest of the document
+already includes the change.
+
+**Why:** `THING_mode` 4 covers both RP2354 production units and RP2350 early boards, and
+only the first may install the release `.uf2`.
+
+**What the module sends:** the firmware info reply (command 27) has one more byte at the
+end, after the commit text, and its layout version is now **2**.
+
+| Chip byte | Meaning |
+|---|---|
+| 0 | Unknown or not given |
+| 1 | RP2350 |
+| 2 | RP2354 |
+| 3 | Teensy 4.0 |
+| 4 and up | Reserved for future chips |
+
+**What to do in the editor:**
+
+1. `decodeFirmwareInfo()`: also return `chip` (section 1). Read it only when the layout
+   version is 2 or higher; otherwise it is 0.
+2. Update notice, chip **1**: announce the new version but give **no download link**; the
+   board must be built from source.
+3. Update notice, any other value: as before. Keep the RP2350 warning for `THING_mode` 4,
+   including with chip 2.
+4. Test with replies **D** and **E** (section 5). Replies A, B and C have new bytes, so
+   replace any copies you made.
+
+**What does not change:** the request, the connect sequence, `firmwareStatus()` and
+`latest.json`. Do not compare chip numbers or require a known one.
+
+**Two limits:**
+
+- The chip is the one the firmware was **built for**, not one detected on the board. An
+  RP2354 build installed on an RP2350 board reports 2, hence the warning in step 3.
+- Release **1.3-RC8** sends layout 1, with no chip byte. The byte arrives with the first
+  release after it.
+
+The reply has been checked on RP2350, RP2354 and Teensy 4.0 boards.
+
 ## What to build
 
 This covers **detecting** the firmware version and telling the user about updates.
@@ -17,8 +59,8 @@ When a module connects, the editor should:
    than the latest published release.
 3. Still work exactly as today with older firmware.
 
-The firmware side is done (firmware repository, branch `FWVersionID`): modules answer a
-new SysEx request, and a release workflow builds the downloadable files. The firmware
+The firmware side is done: modules answer a new SysEx request, and a release workflow
+builds the downloadable files. The firmware
 repository's test tool, `web-editor/`, already sends the request and can be used as a
 reference.
 
@@ -38,12 +80,21 @@ from `latest.json`, so the page does not depend on how the workflow names them.
 > ### ⚠ RP2350 boards
 >
 > Release `.uf2` files are for **production units (RP2354) only**. Some early developers
-> and beta testers have RP2350 boards, and **the editor cannot tell them apart**: both
-> report `THING_mode` 4. So for mode 4, always show this next to the download link, here
-> and on any download page:
+> and beta testers have RP2350 boards, and both report `THING_mode` 4. The firmware info
+> has a **chip** byte (section 1) that says which chip the running firmware was *built
+> for*:
 >
-> *"This firmware is for production units (RP2354). If you have an early developer or beta
-> board with an RP2350, do not install it; build from source instead."*
+> - **Chip 1 (RP2350):** do not offer the `.uf2`. Say that a newer version exists and that
+>   this board must be built from source.
+> - **Chip 2 (RP2354), or not given:** offer it, and always show this next to the download
+>   link, here and on any download page:
+>
+>   *"This firmware is for production units (RP2354). If you have an early developer or
+>   beta board with an RP2350, do not install it; build from source instead."*
+>
+> The warning stays even for chip 2: the module does not detect its chip, so an RP2350
+> board running an RP2354 build reports 2. Release 1.3-RC8 and older firmware give no
+> chip.
 
 ## 1. The request and the reply
 
@@ -58,7 +109,7 @@ usual 7-bit encoding. `_decodeSysEx()` already handles it. The decoded bytes are
 
 | Offset | Size | Field |
 |---|---|---|
-| 0 | 1 | Layout version, currently 1. Ignore extra trailing bytes from newer layouts |
+| 0 | 1 | Layout version, currently 2 (1 has no chip byte). Ignore extra trailing bytes from newer layouts |
 | 1 | 1 | `THING_mode` |
 | 2 | 1 | Save layout version |
 | 3 | 1 | Major |
@@ -69,6 +120,7 @@ usual 7-bit encoding. `_decodeSysEx()` already handles it. The decoded bytes are
 | 16 | L | Label, ASCII. Free text, may be empty |
 | 16+L | 1 | Commit length `C` (0-16) |
 | 17+L | C | Commit, ASCII. Ends in `-dirty` for a developer's modified build |
+| 17+L+C | 1 | Chip, layout 2 and later: 0 = unknown, 1 = RP2350, 2 = RP2354, 3 = Teensy 4.0. Higher numbers are for future chips |
 
 Changes needed:
 
@@ -98,6 +150,7 @@ function decodeFirmwareInfo(raw) {
     thingMode: raw[1], major: raw[3], minor: raw[4], build: raw[5] | (raw[6] << 8),
     chipId: Array.from(raw.slice(7, 15), x => x.toString(16).padStart(2, '0')).join(':'),
     label, commit,
+    chip: raw[0] >= 2 ? raw[pos] ?? 0 : 0, // 0 = not given
   };
 }
 ```
@@ -195,7 +248,7 @@ number is what orders `1.3 RC1` before `1.3 RC8`.
   `1.4 (4d5e6f7)`. Put it in its own element: `activateMidiThingy()` rewrites `#title` on
   every connect and window resize.
 - **Update notice:** latest version, download link, release notes link, and the RP2350
-  warning for mode 4. It should not block the page, so avoid `showModal()`; the stale-files
+  warning for mode 4 (no download link for chip 1, see above). It should not block the page, so avoid `showModal()`; the stale-files
   warning in `index.php` is a good model.
 - **After updating,** the user must reload the editor (see
   `STATUS_AND_FIRMWARE_COMPAT.md`). Say so in the notice.
@@ -222,21 +275,35 @@ Made-up chip ID and commits. Feed them to `onSysexReceive({ data })`.
 
 ```
 F0 7E 00 06 02 7D 04 07 01 23 45 67 09 2B F7
-F0 7D 0C 00 1B 1F 02 01 04 07 01 03 04 03 07 01 23 45 67 09 2B 4D 40 6F 03 52 43 38 07 30 00 61 31 62 32 63 33 F7
+F0 7D 0C 00 1B 20 02 02 04 07 01 03 04 03 07 01 23 45 67 09 2B 4D 40 6F 03 52 43 38 07 30 00 61 31 62 32 63 33 02 F7
 ```
 
 **B.** Teensy, `1.4` with no label, build 950, commit `4d5e6f7`
 
 ```
 F0 7E 00 06 02 7D 02 07 01 23 45 67 09 2B F7
-F0 7D 0A 00 1B 1C 02 01 02 07 01 04 36 03 07 01 23 45 67 09 2B 4D 40 6F 00 07 34 64 35 65 00 36 66 37 F7
+F0 7D 0A 00 1B 1D 02 02 02 07 01 04 36 03 07 01 23 45 67 09 2B 4D 40 6F 00 07 34 64 35 65 00 36 66 37 03 F7
 ```
 
 **C.** As A, but commit `0a1b2c3-dirty`
 
 ```
 F0 7E 00 06 02 7D 04 07 01 23 45 67 09 2B F7
-F0 7D 0C 00 1B 26 02 01 04 07 01 03 04 03 07 01 23 45 67 09 2B 4D 40 6F 03 52 43 38 0D 30 00 61 31 62 32 63 33 2D 00 64 69 72 74 79 F7
+F0 7D 0C 00 1B 27 02 02 04 07 01 03 04 03 07 01 23 45 67 09 2B 4D 40 6F 03 52 43 38 0D 30 00 61 31 62 32 63 33 2D 00 64 69 72 74 79 02 F7
+```
+
+**D.** As A, but built for RP2350
+
+```
+F0 7E 00 06 02 7D 04 07 01 23 45 67 09 2B F7
+F0 7D 0C 00 1B 20 02 02 04 07 01 03 04 03 07 01 23 45 67 09 2B 4D 40 6F 03 52 43 38 07 30 00 61 31 62 32 63 33 01 F7
+```
+
+**E.** As A, but layout 1 (release 1.3-RC8, no chip byte)
+
+```
+F0 7E 00 06 02 7D 04 07 01 23 45 67 09 2B F7
+F0 7D 0C 00 1B 1F 02 01 04 07 01 03 04 03 07 01 23 45 67 09 2B 4D 40 6F 03 52 43 38 07 30 00 61 31 62 32 63 33 F7
 ```
 
 In each pair the first message is the Identity Reply, the second the firmware info.
@@ -252,6 +319,8 @@ In each pair the first message is the Identity Reply, the second the firmware in
 | A | 1.3, build 900 | No notice |
 | A | 1.3, build 850 | No notice (module is newer) |
 | A | 1.2, build 950 | No notice (module is newer) |
+| D | 1.4, build 950 | Update notice without a download link |
+| E | 1.4, build 950 | Update notice, with link and RP2350 warning |
 | B | 1.4, build 950 | No notice |
 | C | 1.4, build 950 | No notice, shown as a development build |
 | A's identity only | 1.4, build 950 | Update notice after 300 ms, config still loads |
