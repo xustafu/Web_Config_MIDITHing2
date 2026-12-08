@@ -5,6 +5,7 @@
 import { q, qA } from "../globals.js";
 import { selectFunction } from "../domScripts.js";
 import { drawAllADSR } from "./adsr.js";
+import { clockLengthLabel } from "../helpers.js";
 
 
 export function setDefaultConfig(num, forced=false) {
@@ -540,6 +541,9 @@ function _setClockParams(port) {
   q("#clock-com-divider-" + port.id).checked = use_midi_clock;
   //set clock multiplier
   _setParamValue("clock-multiplier-input-" + port.id, port.clk_mult);
+  //set resulting pulse spacing
+  q("#clock-length-" + port.id).textContent = clockLengthLabel(port.clk_div, port.clk_mult);
+  q("#clock-length-" + port.id).dataset.disabled = !use_midi_clock;
 }
 
 function _setStSpLatchParams(port) {
