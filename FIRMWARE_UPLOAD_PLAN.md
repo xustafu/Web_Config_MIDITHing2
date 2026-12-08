@@ -1,12 +1,36 @@
 # Firmware Upload from the Web Editor
 
 > **Status:** proposal, not implemented
-> **Date:** 2026-12-07
-> **Part 1 (this version):** Teensy 4.0 modules (MIDI Thing V2, MIDIThingy-Teensy)
-> **Part 2 (to come):** RP2350 / RP2354 modules (MidiThingyRP)
-> **Depends on:** firmware plan `planes/firmware-version-identification.md` in the
-> MidiThing2 repo (branch `FWVersionID`), which adds the firmware version query (needed
-> now) and the release workflow (needed only for phase 2, section 2.2).
+> **Date:** 2026-12-07, updated 2026-12-08 to build on the notice
+> **Part 1:** MIDI Thing V2 (Teensy 4.0), sections 3–7
+> **Part 2:** RP2354 modules (MidiThingyRP), section 8
+> **Builds on:** [FIRMWARE_UPDATE_NOTICE.md](FIRMWARE_UPDATE_NOTICE.md), which covers
+> **detecting** the firmware version (command 27, connect sequence, `latest.json`,
+> `firmwareStatus()`) and the update notice. This plan covers **installing** the update
+> from the page. Where the two disagree, the notice wins, except for the RP2350 rule
+> below, which is proposed as a change to the notice.
+
+> ### RP2350 boards: handled silently
+>
+> Production units ship with the **RP2354**. Only a handful of RP2350 boards exist
+> (developers, maybe one beta tester). They report the same `THING_mode` 4, so the page
+> tells them apart with the notice's **chip byte**, but **users of production units must
+> never see any of it**: no "RP2350" wording, no warning, no extra choice.
+>
+> | Chip byte (notice, section 1) | What the page does |
+> |---|---|
+> | 2 (RP2354) | Normal: version, update notice, **Update to latest**, **Upload file…** |
+> | 0 (not given: release 1.3-RC8 and older, or no command 27 reply) | Same as 2: every shipped unit is an RP2354 |
+> | 1 (RP2350) | As the notice says: the update notice announces the new version with **no download link** and the text *"RP2350 board: manual update needed (build from source)"*. **Update to latest** hidden. **Upload file…** still works, for builds made from source |
+>
+> The chip 1 text only ever appears on an RP2350 board, so it is harmless: production
+> units never see it.
+>
+> **Change proposed to the notice:** drop the always-visible RP2350 warning next to the
+> download link for chip 2 and chip 0. Every production unit would show it, about a
+> board almost nobody has. Developers with an RP2350 board know not to install the
+> release file; an RP2354 build installed on one by mistake reports chip 2, which is a
+> developer's problem, not something to explain to every user.
 
 ---
 
@@ -21,7 +45,60 @@ A **Firmware** section in the web editor that:
    releases later; section 2).
 
 No software to install, and no button on the module. Chrome and Edge only (the update
-needs Web Serial and WebHID); other browsers get a message saying so.
+needs Web Serial, plus WebHID for Teensy or WebUSB for the RP module); other browsers get
+a message saying so.
+
+The firmware version query exists (command 27, see the notice), so the card can show the
+running version from the start. The first version is the simple card in section 1.1;
+section 4 is a possible fuller flow, to be decided once the card is in use.
+
+### 1.1 First version: Firmware card in the Global screen
+
+A new **FIRMWARE** card in `src/includes/global_settings.php`, in the right column below
+**Save / Load Slot**, using the existing `gs-card` / `gs-slot-row` / `gs-slot-btn` /
+`gs-slot-status` styles:
+
+```
+┌ FIRMWARE ──────────────────────────────────┐
+│ MIDI Thing V2 · 1.3 RC8 (0a1b2c3)          │
+│ Latest: 1.4                                │
+│ [ Update to latest ]  [ Upload file… ]     │
+│ ▓▓▓▓▓▓▓▓▓░░░░░░░░  Writing… 112 / 244      │
+│ status / error text                        │
+└────────────────────────────────────────────┘
+```
+
+- **Module and version:** the model from the Identity Reply (`THING_mode`: 2 = MIDI
+  Thing V2, 4 = MIDI Thingy) and the running firmware from the notice's
+  `decodeFirmwareInfo()`, in the notice's format (section 4 there). Firmware without
+  command 27 shows the model only.
+- **Latest:** `version` from `firmware/latest.json` (section 2.1), only if
+  `models[THING_mode]` exists. Highlighted when the notice's `firmwareStatus()` returns
+  `'update'`.
+- **Update to latest:** uses this model's file from `latest.json`, with the size and
+  checksum check. Hidden when the model has no entry in `latest.json` and for RP2350
+  boards (rule at the top). Available when the module is current too, to reinstall.
+- **Upload file…:** opens a file picker for a firmware file on the user's computer.
+  - Accept only the type that matches the connected module: `.hex` for MIDI Thing V2,
+    `.uf2` for MIDI Thingy. A wrong type is refused with a clear message.
+  - Same image checks as the "latest" path (Teensy: section 3.3, points 1–2; RP: section 8.3),
+    but no checksum, since there's nothing to compare it with.
+- **Both buttons:**
+  - Ask for confirmation first, like **Wipe all saves** does. The dialog suggests
+    exporting the config to JSON before updating.
+  - Then run the same steps: reboot into the bootloader, connect, write, reboot (Teensy:
+    section 3; RP: section 8). The serial/HID/USB choosers appear in between; the status line
+    says which one to pick.
+  - Show progress and errors in the card. At the end, a **Reload editor** button.
+- **Disabled, with the reason as a tooltip, when:** no module is identified (no Identity
+  Reply); the browser lacks the needed APIs (only Chrome and Edge have them);
+  `latest.json` can't be loaded (only **Update to latest**). **Open point:** the notice
+  expects this plan to let the user pick the module by hand when there is no Identity
+  Reply (section 4), while section 3.3 says never let the user choose. To settle with
+  the firmware developer; the first card simply stays disabled.
+- **All text the user sees** (card, dialogs, status line, errors) names the module, never
+  the chip. Exceptions: the RP2350 board's own notice (rule at the top), and names the
+  browser or the operating system shows that the page can't change (section 8.1).
 
 ---
 
@@ -44,7 +121,6 @@ Moving to phase 2 changes the server only, not the page.
 ```
 /firmware/latest.json
 /firmware/MIDIThing2_v1.4.hex
-/firmware/MIDIThingy_v1.4.hex
 /firmware/MidiThingyRP_2354_v1.4.uf2
 ```
 
@@ -65,18 +141,23 @@ file:
   "notes": "Short text shown to the user, or a link to the release notes",
   "models": {
     "2": { "file": "MIDIThing2_v1.4.hex",        "size": 249856, "sha256": "3f1c…" },
-    "3": { "file": "MIDIThingy_v1.4.hex",        "size": 251904, "sha256": "…" },
     "4": { "file": "MidiThingyRP_2354_v1.4.uf2", "size": 612352, "sha256": "…" }
   }
 }
 ```
 
-A release always contains all three files. If a module is missing from `models`, the
-page offers it no update (a safety net for a mistake, not something to rely on).
+As in the notice (section 3 there), `models` lists only the modules the release workflow
+builds: 2 (MIDI Thing V2) and 4 (MIDI Thingy, RP2354). There is no entry for RP2350
+boards.
 
-`version` holds the build's own values (firmware plan, section 3). The build prints them
-in its log: `Firmware version: 1.4, build 812, commit 93c7416a`. **All three builds must
-print the same line**: build every module from the same clean checkout. A different
+**Only these two modules get updates.** Any other `THING_mode`, such as the old
+MIDIThingy Teensy hardware (3), gets no firmware card actions at all: the card shows the
+module and version only.
+
+`version` holds the build's own values: copy it from the `version.json` attached to the
+GitHub release (notice, "Needed from the firmware/release team"). Building by hand, the
+build prints them in its log: `Firmware version: 1.4, build 812, commit 93c7416a`. **Both
+builds must print the same line**: build every module from the same clean checkout. A different
 `build` or `commit`, or a `-dirty` suffix, means the files don't come from one commit, so
 don't upload them.
 
@@ -86,12 +167,11 @@ replaced without updating `latest.json`.
 
 **Release procedure:**
 
-1. Build each module: `pio run -e MIDITHING_V2_b4`, `-e MIDITHINGY`,
-   `-e MidiThingyRP_2354`. The files are `.pio/build/<env>/firmware.hex` (Teensy) and
-   `firmware.uf2` (RP). Once the release workflow exists, take them from the GitHub
-   release instead.
-2. Rename them `<Model>_<tag>.<ext>`: `MIDIThing2_v1.4.hex`, `MIDIThingy_v1.4.hex`,
-   `MidiThingyRP_2354_v1.4.uf2`. **The version must be in the name,** so a new release
+1. Take the files from the GitHub release. Building by hand instead:
+   `pio run -e MIDITHING_V2_b4`, `-e MidiThingyRP_2354`; the files are
+   `.pio/build/<env>/firmware.hex` (Teensy) and `firmware.uf2` (RP).
+2. Keep, or give them, the release names `<Model>_v<version>.<ext>`:
+   `MIDIThing2_v1.4.hex`, `MidiThingyRP_2354_v1.4.uf2`. **The version must be in the name,** so a new release
    never overwrites a file a user might be downloading, and old files stay available.
 3. Get size and checksum: `sha256sum <file>` and `stat -c %s <file>` (Git Bash).
 4. Edit `latest.json`.
@@ -118,18 +198,17 @@ GitHub release** without any manual upload.
 
 #### 2.2.1 What a release contains
 
-A tag push (`v1.4`, `v1.4-RC1`...) runs the release workflow in the firmware repo (firmware
-plan, section 5). **Extend it** to build all three modules and attach:
+A tag push (`v1.4`, `v1.4-RC1`...) runs the release workflow in the firmware repo. It
+already builds and attaches (notice, "Which modules get updates"):
 
 | Env | `THING_mode` | Release file |
 |---|---|---|
 | `MIDITHING_V2_b4` | 2 | `MIDIThing2_v1.4.hex` |
-| `MIDITHINGY` | 3 | `MIDIThingy_v1.4.hex` |
-| `MidiThingyRP_2354` | 4 | `MidiThingyRP_2354_v1.4.uf2` (part 2) |
+| `MidiThingyRP_2354` | 4 | `MidiThingyRP_2354_v1.4.uf2` |
 | *(all)* | | `version.json` |
 
-- File names follow `<Model>_<tag>.<ext>`. The server finds each module's file with
-  `^(MIDIThing2|MIDIThingy|MidiThingyRP_2354)_v` and maps the prefix to `THING_mode`.
+- The server finds each module's file with `^(MIDIThing2|MidiThingyRP_2354)_v` and maps
+  the prefix to `THING_mode`.
 - `version.json` carries what the GitHub release data doesn't: the firmware's own
   version fields (firmware plan, section 3), so the website can compare them with what
   the module reports:
@@ -243,12 +322,9 @@ Before rebooting the module (so a bad file never leaves it in the bootloader):
    (`teensy_identify_models`). Checked on a current `MIDITHING_V2_b4` build: data at
    `0x60000000`–`0x6003CFFF` (244 KB), tag `FCFB`, flash size `0x00200000`,
    244 non-empty blocks.
-3. **Right model:** both Teensy modules use the same Teensy 4.0, so the bootloader
-   accepts either module's firmware. The website must choose the file from the
-   connected module's `THING_mode` (Identity Reply byte 6), never let the user choose.
-   Suggested addition to the firmware plan: embed a marker string such as
-   `MT2FW:<THING_mode>:<version>` in the firmware, so the website can confirm the
-   downloaded file matches the module.
+3. **Right model:** the website chooses the file from the connected module's
+   `THING_mode` (Identity Reply byte 6), never lets the user choose. Only MIDI Thing V2
+   (mode 2) is updated; the old MIDIThingy Teensy hardware is not supported.
 
 ### 3.4 Write
 
@@ -292,13 +368,16 @@ Protocol from `teensy_loader_cli` and TyTools (HalfKay v3), both read for this p
 
 ---
 
-## 4. User flow (Teensy)
+## 4. User flow (Teensy): possible fuller version, later
+
+To be decided once the card in section 1.1 is in use. Version detection and the
+"update available" decision are the notice's (`firmwareStatus()`); this flow only adds
+the install steps.
 
 1. Open the **Firmware** section. It shows module name, current version, latest version.
-   - Up to date → "Your module is up to date" (update button still available).
-   - Older, or no version reply (firmware before the version query) → "Update available".
-   - No Identity Reply at all (old firmware) → ask which module it is (MIDI Thing V2 /
-     MIDIThingy), with a picture of each.
+   - `'current'` → "Your module is up to date" (update button still available).
+   - `'update'`, including firmware without command 27 → "Update available".
+   - No Identity Reply at all (old firmware) → open point 4 in section 6.
 2. **Export config** (recommended, one click).
 3. **Update**: download + check the file (section 3.3). Then the serial chooser appears,
    showing the module → reboot (3.1).
@@ -316,9 +395,10 @@ Don't send any MIDI to the module during steps 3–4.
 |---|---|
 | `src/js/firmware/intelHex.js` | Intel HEX parser → `{ data: Uint8Array, mask }` with address offset. Written from scratch (the PoC's parser is fixed at 64 KB) |
 | `src/js/firmware/teensyLoader.js` | Protocol only: `rebootToBootloader()`, `connectBootloader()`, `checkImage()`, `flash(image, onProgress)`, `boot()`. No DOM |
-| `src/js/firmware/rpLoader.js` | Part 2 |
-| `src/js/firmware/firmwareSection.js` | UI: version display, steps, progress, errors. Chooses the loader from `THING_mode` |
-| `src/includes/firmware.php` | Section markup, next to `global_settings.php` / `mappings.php` |
+| `src/js/firmware/uf2.js`, `rpLoader.js` | RP module: see section 8.8 |
+| `src/js/firmware/firmwareSection.js` | UI: buttons, steps, progress, errors. Chooses the loader from `THING_mode`, reads the version and status from the notice's code, applies the silent RP2350 rule (top of this plan). First drives the Global-screen card, later the full section |
+| `src/includes/global_settings.php` | First version: the FIRMWARE card markup (section 1.1) |
+| `src/includes/firmware.php` | Later: dedicated section markup, if the final design needs one |
 | `src/firmware/latest.json` + firmware files | Phase 1: uploaded by hand (section 2.1) |
 | `src/firmware/latest.php` | Phase 2 (future): latest GitHub release, same JSON format, cached (section 2.2.3) |
 
@@ -332,8 +412,8 @@ Don't send any MIDI to the module during steps 3–4.
 - Firmware files and `latest.json` in `src/firmware/` are neither `.js` nor `.css`, so
   uploading a firmware release doesn't change the build id or show the "newer version of
   the editor" notice. That's intended: a firmware release isn't an editor update.
-- The banner shows a hardcoded "MIDIThing2 V1.3". Once the firmware version query
-  exists, the connected module's real version can be shown there or next to it.
+- The hardcoded versions in the banner and Credits are removed as part of the notice's
+  work (section 4 there), not this plan's.
 
 **License:** `halfkay-webusb` is GPLv3 and the website is ISC, so its code is used only as
 a reference, not copied. TyTools is public domain and can be ported freely.
@@ -349,9 +429,13 @@ a reference, not copied. TyTools is public domain and can be ported freely.
 2. **Phase 2 (later):** needs `xustafu/MidiThing2` public (no token), and PHP that can
    make outbound HTTPS requests with a writable cache folder (section 2.2.3).
 3. **Teensy builds:** `MIDITHING_V2_b4` builds on current code (checked 2026-12-07,
-   42 s, ~250 KB flash). `MIDITHINGY` not checked yet. Their `upload_command` points to a
-   local TyCommander path, which doesn't matter for building.
-4. **Hardware checks** (one Teensy module): report size accepted by WebHID (3.4), saves
+   42 s, ~250 KB flash). Its `upload_command` points to a local TyCommander path, which
+   doesn't matter for building.
+4. **No Identity Reply:** pick the module by hand (notice, section 2) or keep the card
+   disabled (section 1.1). To settle with the firmware developer.
+5. **RP2350 rule:** the firmware developer to confirm dropping the always-visible
+   warning for production units (top of this plan) and update the notice to match.
+6. **Hardware checks** (one Teensy module): report size accepted by WebHID (3.4), saves
    survive an update (3.6), the 134-baud reboot works from Chrome on Windows and macOS.
 
 ---
@@ -368,7 +452,10 @@ a reference, not copied. TyTools is public domain and can be ported freely.
 4. `src/firmware/latest.json` + first manual upload (section 2.1). Test: the page shows
    the version; a wrong `sha256` or `size` in `latest.json` stops the update before the
    module is touched; a model missing from `models` gets no update offer.
-5. Firmware section UI and the full flow, on Chrome and Edge, Windows and macOS.
+5. Firmware card in the Global screen (section 1.1), both buttons, full flow on Chrome
+   and Edge, Windows and macOS. Test **Upload file…** with a `.uf2` on a Teensy module
+   (refused). With the notice's sample replies: B shows the version and **Update to
+   latest**; an identity with `THING_mode` 3 shows the module only, no buttons.
 
 **Phase 2 (later):**
 
@@ -379,3 +466,214 @@ a reference, not copied. TyTools is public domain and can be ported freely.
    check. Test: the page works unchanged; two page loads within 10 minutes make one
    GitHub request; with GitHub unreachable (e.g. wrong API host) the cached release is
    still served.
+
+---
+
+## 8. Part 2: RP2354 (MidiThingyRP)
+
+Same card, same buttons, same `latest.json` (model `4`). Different reboot, bootloader and
+file format. Everything marked "checked" below was verified on 2026-12-07 on this
+project's hardware, build output or the official Pico SDK / picotool sources.
+
+The RP2354 is an RP2350 with the flash inside the package, so the bootloader, protocol
+and file format below are the RP2350's, and the same code works on the few RP2350
+developer boards. Which boards get **Update to latest** is decided only by the silent
+chip rule at the top of this plan, before any of this runs.
+
+### 8.1 Devices involved
+
+| State | USB id | Interface used | Browser API |
+|---|---|---|---|
+| Running MidiThing firmware | `2E8A:1001` (`boards/MidiThingyRP_2354.json`) | CDC serial (interface 0) | Web Serial |
+| Bootloader (BOOTSEL, in the chip's ROM, same on RP2350 and RP2354) | `2E8A:000F` | **PICOBOOT**: interface 1, vendor class `0xFF`, 2 bulk endpoints | **WebUSB** |
+| | | (interface 0 is the USB drive where UF2 files can be dropped) | (fallback only, 8.6) |
+
+**Windows needs no driver install (checked).** The development PC's device history shows
+the bootloader several times, each time with interface 1 ("RP2350 Boot") bound to
+Microsoft's own `winusb.inf` automatically, not a Zadig-made driver. WebUSB needs exactly
+that. macOS needs nothing. **Linux** needs a udev rule giving the user access to
+`2E8A:000F` (same as picotool), and Teensy needs one too (`00-teensy.rules`): give Linux
+users the rules in a help note.
+
+**Names the page can't change.** The bootloader in the chip's ROM calls itself
+"RP2350 Boot" in the WebUSB chooser and names its USB drive `RP2350`, on RP2354 units
+too. The page's own text never explains the chip: the status line says *"Pick the
+module in update mode (listed as RP2350 Boot)"*, and the fallback (8.6) says *"the new
+USB drive"*.
+
+### 8.2 Reboot into the bootloader
+
+The module has no buttons, so the reboot must come from software. Current firmware
+already supports the standard way (checked: Adafruit TinyUSB 3.7.3,
+`Adafruit_USBD_CDC.cpp` lines 271–285). When the serial port's DTR line drops while the
+port is set to **1200 baud**, it calls `reset_usb_boot(0, 0)`:
+
+```js
+const port = await navigator.serial.requestPort({
+  filters: [{ usbVendorId: 0x2E8A, usbProductId: 0x1001 }] });
+await port.open({ baudRate: 1200 });
+await port.setSignals({ dataTerminalReady: false });  // closing drops DTR too
+await port.close();
+```
+
+This is what PlatformIO's `use_1200bps_touch` and the repo's `upload_uf2.py` already do.
+It works on every RP module shipped, with no firmware change.
+
+`reset_usb_boot(0, 0)` enables both bootloader interfaces, so the bootloader's USB drive
+also appears on the computer and Windows may open a folder window. That's harmless. A
+later firmware could add a SysEx command calling `reset_usb_boot(0, 1)` (mass storage
+disabled) to avoid it and the serial chooser; not needed now.
+
+### 8.3 Check the firmware file (UF2)
+
+Checked on the current `MidiThingyRP_2354` build: 1139 blocks of 256 bytes, all family
+`0xe48bff59` (RP2350 Arm), flags `0x2000`, contiguous from `0x10000000` to `0x10047300`
+(about 285 KB).
+
+Refuse the file unless:
+
+1. every 512-byte block has the UF2 magic numbers (`0x0A324655`, `0x9E5D5157` at the
+   start, `0x0AB16F30` at the end), payload size 256, the family flag set, and block
+   numbers `0 … numBlocks-1` all present once;
+2. every block's family is **`0xe48bff59`** (refuses RP2040 files `0xe48bff56`, RISC-V
+   files `0xe48bff5a`, and anything else);
+3. every address is in **`0x10000000 … 0x10100000`**, i.e. the image ends well before the
+   save area (8.5). A real image is ~285 KB, so a file reaching this limit is not ours.
+
+These checks can't tell an RP2354 file from an RP2350 one: both chips use family
+`0xe48bff59`. That's fine, because production has only the RP2354 and the release file is
+built for it. RP2350 boards are kept away from the release file by the chip rule at the
+top of this plan, not here, and nothing in these checks or their error messages mentions
+RP2350.
+
+### 8.4 Write over PICOBOOT
+
+Protocol from the Pico SDK's `boot/picoboot.h` and picotool's
+`picoboot_connection.c` (checked). No existing WebUSB implementation was found, so it's
+written from scratch; it's small.
+
+**Connect:**
+
+```js
+let [dev] = (await navigator.usb.getDevices())
+  .filter(d => d.vendorId === 0x2E8A && d.productId === 0x000F);
+if (!dev) dev = await navigator.usb.requestDevice({
+  filters: [{ vendorId: 0x2E8A, productId: 0x000F }] });
+await dev.open();
+if (!dev.configuration) await dev.selectConfiguration(1);
+// find the interface with class 0xFF and 2 endpoints (interface 1), claim it,
+// take its OUT and IN bulk endpoint numbers
+```
+
+As with Teensy, `requestDevice` needs a second user click after the serial reboot.
+
+**Commands:** each is a 32-byte little-endian packet on the bulk OUT endpoint:
+
+| Offset | Field | Value |
+|---|---|---|
+| 0 | `dMagic` | `0x431FD10B` |
+| 4 | `dToken` | incrementing number |
+| 8 | `bCmdId` | command id; top bit set = data comes back IN |
+| 9 | `bCmdSize` | size of the arguments |
+| 10 | unused | 0 |
+| 12 | `dTransferLength` | bytes of data that follow |
+| 16 | args | 16 bytes |
+
+If `dTransferLength` > 0, the data follows on OUT (or comes back on IN for reads). Then
+the device **acknowledges with a zero-length packet in the opposite direction**. On
+error it stalls the endpoint. The page then reads the status with control request
+`0x42` (bmRequestType `0xC1`, 16 bytes back: token, status code, command id) and resets
+with request `0x41` (bmRequestType `0x41`) plus clearing the endpoint halt.
+
+| Command | Id | Arguments |
+|---|---|---|
+| `EXCLUSIVE_ACCESS` | `0x01` | 1 byte: `1` = block the USB drive while we write |
+| `EXIT_XIP` | `0x06` | none |
+| `FLASH_ERASE` | `0x03` | address, size: **4096-byte aligned** |
+| `WRITE` | `0x05` | address, size: **256-byte aligned**; data follows |
+| `READ` | `0x84` | address, size; data comes back |
+| `REBOOT2` | `0x0A` | flags, delay ms, param0, param1 (16 bytes) |
+
+**Sequence:**
+
+1. `EXCLUSIVE_ACCESS(1)`, `EXIT_XIP`.
+2. **Erase the first 4 KB sector first**, so the chip has no bootable image while
+   writing.
+3. For every other 4 KB sector the image touches (72 for the current build): `FLASH_ERASE`,
+   then `WRITE` the whole 4 KB in one command (pad unused bytes with `0xFF`). Progress
+   bar = sectors done / total.
+4. **Write the first sector last.**
+5. Verify: `READ` every sector back and compare.
+6. `EXCLUSIVE_ACCESS(0)`, then `REBOOT2` with flags `0` (normal boot), delay **at least
+   1 ms** (the SDK notes a bootrom bug with delay 0).
+
+Steps 2 and 4 make an interrupted update safe: without a valid start sector, the RP2350
+stays in the bootloader by itself at the next power-up, so the user can simply retry. If
+the start sector were written first and the rest failed, the chip could boot a broken
+image. A module without a BOOTSEL button would then need the SWD probe to recover.
+
+Writing raw flash addresses doesn't go through the bootloader's UF2 drive handling, so
+the RP2350 UF2 erratum (E9/E10, which picotool fixes with an extra "absolute" UF2 block)
+doesn't apply. Our current UF2 releases are already installed by drag-and-drop without
+that fix.
+
+### 8.5 Saves survive (checked, with one note for the firmware)
+
+The update erases and writes only the sectors the image covers (the first ~300 KB). The
+saves (LittleFS) and the EEPROM sector are far beyond that and are never touched.
+
+**Note for the firmware developer (separate from this plan):**
+`boards/MidiThingyRP_2354.json` declares **4 MB** of flash (`maximum_size: 4194304`), so
+the linker puts the file system at `0x10300000` and the EEPROM sector at `0x103FF000`
+(`memmap_default.ld`). The RP2354's internal flash is 2 MB, so on production units those
+addresses wrap around to the 1–2 MB range, which is why saves work today. It should be
+confirmed and probably set to 2 MB (`board_upload.maximum_size` / flash size), so the
+layout doesn't depend on the wrap-around. Changing it moves the save area, so it needs
+its own migration plan. (RP2350 developer boards use an external flash chip whose size
+depends on the board, so the save area may sit elsewhere on them.) The uploader's 1 MB
+limit (8.3) is safe either way.
+
+### 8.6 Fallback: drag-and-drop
+
+If WebUSB fails (e.g. Linux without the udev rule, or a company PC blocking WebUSB),
+after the 1200-baud reboot the bootloader's USB drive is on the computer. The card then
+offers **Download .uf2** with instructions: "Drag this file onto the new USB drive that
+appeared". The
+bootloader writes it and restarts the module by itself. The same applies if a previous
+update was interrupted: the module stays in the bootloader and shows the drive.
+
+### 8.7 After the update and failure cases
+
+- After `REBOOT2` the module runs the new firmware: **Reload editor**, as for Teensy.
+- Interrupted write: the module stays in the bootloader (8.4). The card's "My module is
+  already in update mode" goes straight to 8.4, skipping the reboot. A module in the
+  bootloader can't send its chip byte, so this path treats it as chip 0, like every
+  shipped unit (rule at the top). No extra question for the user.
+- The bootloader is in the chip's ROM and can't be overwritten.
+
+### 8.8 Code
+
+| File | Contents |
+|---|---|
+| `src/js/firmware/uf2.js` | UF2 parser and checks (8.3) → flash image + covered sectors |
+| `src/js/firmware/rpLoader.js` | `rebootToBootloader()`, `connectBootloader()`, `flash(image, onProgress)`, `boot()`. PICOBOOT only, no DOM |
+
+### 8.9 Steps and tests
+
+1. `uf2.js`: the current build is accepted; an RP2040 UF2, a Teensy `.hex`, a truncated
+   UF2 and a UF2 reaching `0x10100000` are refused.
+2. `rpLoader.js` reboot + connect: the module disappears from MIDI, the bootloader
+   appears in the WebUSB chooser on Windows **without any driver step**, interface 1 is
+   claimed.
+3. `flash()` + `boot()`: update to a different build, check it runs, saves still there.
+   Then pull the cable mid-write: the module must come back in the bootloader on
+   reconnect, and "already in update mode" must finish the update.
+4. Drag-and-drop fallback on the bootloader drive.
+5. Same flow on macOS; Linux with the udev rule.
+6. Silent chip rule, with the notice's sample replies:
+   - **A** (chip 2) and **E** (no chip byte): version, update notice, **Update to latest**.
+   - **D** (chip 1): version shown, update notice with no download link and
+     "RP2350 board: manual update needed (build from source)", no **Update to latest**;
+     **Upload file…** works.
+   - With A and E the page never shows the word "RP2350" outside the browser's chooser
+     and the operating system's drive name.
