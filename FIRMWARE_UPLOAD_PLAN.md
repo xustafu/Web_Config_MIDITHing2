@@ -17,7 +17,7 @@
 > | 1. `intelHex.js` + `checkImage()` | Done; Node test passes (RC8 accepted; UF2, Teensy 4.1, damaged, truncated, out-of-range files refused) |
 > | 2. Reboot + connect (`teensyLoader.js`, `fwtest.php`) | Tested 2026-12-09, Chrome on Windows: 134-baud reboot, HID chooser, Teensy 4.0 check |
 > | 3. Write + restart | Tested 2026-12-09: RC8 → RC5 → RC8, version confirmed after reload, presets kept; 241 blocks in 2.3 s; cable pulled mid-write, module back in update mode on replug, finished with Connect + Write |
-> | Choose firmware + Start update on the test page (section 3.7) | Written, **to test**: does the update-mode chooser open by itself? does Chrome remember it? |
+> | Choose firmware + Start update on the test page (section 3.7) | Tested 2026-12-09 on the server, Chrome on Windows: works |
 > | RP2354 (section 8) | Not started |
 > | Firmware card (section 1.1) | Not started, after the final look and feel |
 > **Date:** 2026-12-07, updated 2026-12-08 to build on the notice
