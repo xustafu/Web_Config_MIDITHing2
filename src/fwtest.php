@@ -37,10 +37,9 @@ header('Cache-Control: no-cache');
   <button id="btn-server" type="button">Update from server</button>
   <span class="sep">or</span>
   <input id="file" type="file" accept=".hex" />
-  <button id="btn-upload" type="button">Upload file</button>
-  <button id="btn-connect" type="button">Connect</button>
-  <div class="note">The first time on a computer the browser asks twice: once for the module, once for the
-    module in update mode ("Connect"). "Connect" also finishes an interrupted update.</div>
+  <div class="note">Choose the firmware, then press "Start update". The first time on a computer the browser
+    shows two lists: the module, then the module in update mode. If it asks for one more click, press
+    "Continue". An interrupted update is finished the same way.</div>
   <div id="confirm" class="confirm" hidden>
     <span id="confirm-text"></span>
     <button id="btn-start" type="button">Start update</button>
@@ -51,9 +50,10 @@ header('Cache-Control: no-cache');
   <details>
     <summary>Manual steps</summary>
     <button id="btn-reboot" type="button">Restart module in update mode</button>
+    <button id="btn-connect" type="button">Connect</button>
     <button id="btn-write" type="button">Write last checked file</button>
     <button id="btn-boot" type="button">Restart module without writing</button>
-    <div class="note">Use "Connect" above between the restart and the write.</div>
+    <div class="note">Restart, Connect, then Write (uses the last firmware chosen above).</div>
   </details>
   <div id="dev-status" class="status">Not connected</div>
 
