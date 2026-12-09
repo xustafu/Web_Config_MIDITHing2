@@ -19,7 +19,7 @@
 > | 3. Write + restart | Tested 2026-12-09: RC8 → RC5 → RC8, version confirmed after reload, presets kept; 241 blocks in 2.3 s; cable pulled mid-write, module back in update mode on replug, finished with Connect + Write |
 > | Choose firmware + Start update on the test page (section 3.7) | Tested 2026-12-09 on the server, Chrome on Windows: works. Serial port remembered; module in update mode **not** remembered, its chooser opens by itself every time (no Continue needed); about 8 s from Start to done |
 > | RP2354: `uf2.js` check (8.9 step 1) | Done; Node test passes (RC8 accepted: 1148 blocks, 72 sectors; RP2040, RISC-V, Teensy `.hex`, truncated, duplicate, damaged and out-of-range files refused) |
-> | RP2354: `rpLoader.js` reboot, connect, write, verify (8.9 steps 2–3) | Written; write sequence passes against a simulated bootloader in Node; **to test on hardware** |
+> | RP2354: `rpLoader.js` reboot, connect, write, verify (8.9 steps 2–3) | Tested 2026-12-09, Chrome on Windows: RC8 written and verified in 5.8 s. Windows needed no driver. Chrome **remembers** the module in update mode (USB serial = 16 hex digits), so from the second update nothing is asked: no list, no Continue. First pick: Chrome reported "nothing selected" although the user picked; the page now checks for a granted device after such an error. **Still to test:** older firmware and back, saves kept, cable pulled mid-write |
 > | Firmware card (section 1.1) | Not started, after the final look and feel |
 > **Date:** 2026-12-07, updated 2026-12-08 to build on the notice
 > **Part 1:** MIDI Thing V2 (Teensy 4.0), sections 3–7
