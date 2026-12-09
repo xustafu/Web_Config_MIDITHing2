@@ -249,7 +249,15 @@ number is what orders `1.3 RC1` before `1.3 RC8`.
   every connect and window resize.
 - **Update notice:** latest version, download link, release notes link, and the RP2350
   warning for mode 4 (no download link for chip 1, see above). It should not block the page, so avoid `showModal()`; the stale-files
-  warning in `index.php` is a good model.
+  warning in `index.php` is a good model for how it behaves (non-blocking, closable),
+  **but not for where it goes**. That warning is pinned to the bottom centre of the window
+  with the highest z-index, so two notices there would cover each other, e.g. when an
+  editor update and a firmware release go out together. Keep the bottom of the window for
+  "reload the editor" and put the update notice anywhere else, e.g. a line under the
+  banner. The exact place doesn't matter for now: the editor will be redesigned later.
+- **If the notice's code is a new entry module** loaded from `index.php`, add it to the
+  imports in `js/bootCheck.js`, so a failure to load it shows the "editor did not load
+  correctly" warning. Modules imported from an existing entry module are already covered.
 - **After updating,** the user must reload the editor (see
   `STATUS_AND_FIRMWARE_COMPAT.md`). Say so in the notice.
 - **Insert the label and commit with `textContent`,** not `innerHTML`: they come from the
