@@ -2,12 +2,14 @@
  * MIDI Thing V2 (Teensy 4.0) firmware update: FIRMWARE_UPLOAD_PLAN.md, section 3.
  *
  *   checkImage(hexText)        file check, before the module is touched (3.3)
- *   rebootToBootloader()       serial port at 134 baud: the module restarts in update mode (3.1)
+ *   getModulePort()            the module's serial port (remembered, or the browser's chooser)
+ *   rebootToBootloader(port)   serial port at 134 baud: the module restarts in update mode (3.1)
+ *   findBootloader(), waitForBootloader()  module in update mode, if Chrome remembers it
  *   connectBootloader()        WebHID connection to the HalfKay bootloader (3.2)
  *   flash(dev, image, cb)      write the blocks (3.4)
  *   boot(dev)                  restart the module with the new firmware (3.4)
  *
- * Protocol only, no DOM. rebootToBootloader() and connectBootloader() open a browser
+ * Protocol only, no DOM. getModulePort() and connectBootloader() may open a browser
  * chooser, so each must be called from its own user click (Chrome refuses a second
  * chooser from the same click).
  *
@@ -78,19 +80,35 @@ export function isSupported() {
 }
 
 /**
- * Restart the running module into its bootloader: open its serial port at 134 baud
- * and close it again. Opens the serial port chooser. Call from a user click.
+ * The running module's serial port. If this site may already use exactly one, that one
+ * is returned without a chooser (permission given on an earlier update). Otherwise the
+ * browser's chooser opens, so call this first thing in a user click: the chooser needs
+ * the click's user activation, which expires after a few seconds.
+ * @returns {Promise<{ port: SerialPort, remembered: boolean }>}
  */
-export async function rebootToBootloader() {
-  let port;
+export async function getModulePort() {
+  const granted = (await navigator.serial.getPorts()).filter((p) => {
+    const i = p.getInfo();
+    return i.usbVendorId === TEENSY_VID && i.usbProductId === PID_SERIAL;
+  });
+  if (granted.length === 1) return { port: granted[0], remembered: true };
   try {
-    port = await navigator.serial.requestPort({
+    const port = await navigator.serial.requestPort({
       filters: [{ usbVendorId: TEENSY_VID, usbProductId: PID_SERIAL }],
     });
+    return { port, remembered: false };
   } catch (e) {
     if (e.name === "NotFoundError") throw new UpdateError("No module was selected.");
     throw e;
   }
+}
+
+/**
+ * Restart the running module into its bootloader: open its serial port at 134 baud
+ * and close it again.
+ * @param {SerialPort} port from getModulePort()
+ */
+export async function rebootToBootloader(port) {
   try {
     await port.open({ baudRate: 134 });
   } catch (e) {
@@ -110,27 +128,53 @@ function _isTeensy40(dev) {
 }
 
 /**
+ * A module in update mode that this site may already use, opened; null if none.
+ * Needs no user click.
+ * @returns {Promise<HIDDevice|null>}
+ */
+export async function findBootloader() {
+  const dev = (await navigator.hid.getDevices())
+    .find((d) => d.vendorId === TEENSY_VID && d.productId === PID_HALFKAY && _isTeensy40(d));
+  if (!dev) return null;
+  if (!dev.opened) await dev.open();
+  return dev;
+}
+
+/**
+ * Wait for findBootloader() to find the module after a restart.
+ * @param {number} timeoutMs
+ * @returns {Promise<HIDDevice|null>} null when none appeared: Chrome may not have
+ *   permission for it yet, then connectBootloader() from a user click is needed.
+ */
+export async function waitForBootloader(timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const dev = await findBootloader();
+    if (dev) return dev;
+    await _sleep(200);
+  }
+  return null;
+}
+
+/**
  * Connect to the bootloader. Uses a device already granted to this site if there is
  * one, otherwise opens the HID chooser (call from a user click).
  * @returns {Promise<HIDDevice>} open device, checked to be a Teensy 4.0
  */
 export async function connectBootloader() {
-  const granted = (await navigator.hid.getDevices())
-    .filter((d) => d.vendorId === TEENSY_VID && d.productId === PID_HALFKAY);
-  let dev = granted.find(_isTeensy40);
-  if (!dev) {
-    let picked;
-    try {
-      picked = await navigator.hid.requestDevice({
-        filters: [{ vendorId: TEENSY_VID, productId: PID_HALFKAY, usagePage: HALFKAY_USAGE_PAGE }],
-      });
-    } catch (e) {
-      throw new UpdateError("Could not open the device chooser: " + e.message);
-    }
-    if (!picked.length) throw new UpdateError("No module in update mode was selected.");
-    dev = picked.find(_isTeensy40);
-    if (!dev) throw new UpdateError("The selected device is not a MIDI Thing 2 in update mode.");
+  const found = await findBootloader();
+  if (found) return found;
+  let picked;
+  try {
+    picked = await navigator.hid.requestDevice({
+      filters: [{ vendorId: TEENSY_VID, productId: PID_HALFKAY, usagePage: HALFKAY_USAGE_PAGE }],
+    });
+  } catch (e) {
+    throw new UpdateError("Could not open the device chooser: " + e.message);
   }
+  if (!picked.length) throw new UpdateError("No module in update mode was selected.");
+  const dev = picked.find(_isTeensy40);
+  if (!dev) throw new UpdateError("The selected device is not a MIDI Thing 2 in update mode.");
   if (!dev.opened) await dev.open();
   return dev;
 }

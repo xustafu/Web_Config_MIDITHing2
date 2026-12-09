@@ -1,16 +1,31 @@
 /**
  * Internal test page for the firmware update (fwtest.php). Not linked from the editor;
  * to be removed once the Firmware card exists (FIRMWARE_UPLOAD_PLAN.md, section 7).
+ *
+ * One click ("Update from server" / "Upload file"):
+ *   1. the module's serial port: remembered permission, or the browser's chooser. This
+ *      comes first because a chooser needs the click's user activation, which expires
+ *      after a few seconds. Choosing the port does not touch the module.
+ *   2. load and check the firmware file;
+ *   3. confirm, then restart the module in update mode (134 baud);
+ *   4. wait for the module in update mode. If Chrome remembers it, continue by itself;
+ *      otherwise the "Connect" button asks for permission (a new click is needed);
+ *   5. write, restart.
+ * If the module is already in update mode (interrupted update) and Chrome remembers it,
+ * steps 1 and 3 are skipped.
  */
 
 import * as teensy from "./teensyLoader.js";
 import { fetchVersionJson, releaseFileName, releaseFileUrl } from "./releaseFiles.js";
 
 const THING_MODE_MT2 = 2;
+const WAIT_BOOTLOADER_MS = 5000;
 const $ = (id) => document.getElementById(id);
 
-let image = null;   // from teensy.checkImage()
+let picked = null;  // { image, name }: file chosen with "Choose file…", checked
+let pending = null; // { image, name }: update waiting for "Connect"
 let dev = null;     // open HIDDevice
+let manualImage = null; // last checked file, for the manual Write
 let busy = false;
 
 function log(msg, cls) {
@@ -22,32 +37,25 @@ function log(msg, cls) {
 }
 
 function refresh() {
-  $("btn-write").disabled = busy || !image || !dev;
+  $("btn-server").disabled = busy;
+  $("file").disabled = busy;
+  $("btn-upload").disabled = busy || !picked;
+  $("btn-connect").disabled = busy;
+  $("btn-connect").classList.toggle("attention", !!pending);
+  $("btn-reboot").disabled = busy;
+  $("btn-write").disabled = busy || !dev || !manualImage;
   $("btn-boot").disabled = busy || !dev;
-  for (const id of ["btn-reboot", "btn-connect", "btn-release", "file"]) $(id).disabled = busy;
-  $("dev-status").textContent = dev ? `Connected: ${dev.productName || "Teensy bootloader"} (Teensy 4.0)` : "Not connected";
+  $("dev-status").textContent = dev ? "Connected to the module in update mode" : "Not connected";
 }
 
-function setImage(img, name) {
-  image = img;
-  $("file-status").textContent = img
-    ? `${name}: ${(img.bytes / 1024).toFixed(1)} KB, ${img.blocks.length} blocks to write`
-    : "No file";
-  refresh();
-}
-
-function checkText(text, name) {
-  try {
-    const img = teensy.checkImage(text);
-    log(`File OK: ${name}, ${img.bytes} bytes, ${img.blocks.length} blocks`, "ok");
-    setImage(img, name);
-  } catch (e) {
-    log(`File refused: ${name}: ${e.message}`, "err");
-    setImage(null);
-  }
+function progress(done, total) {
+  $("progress").max = total;
+  $("progress").value = done;
+  $("progress-text").textContent = `${done} / ${total}`;
 }
 
 async function run(label, fn) {
+  if (busy) return;
   busy = true;
   refresh();
   try {
@@ -61,50 +69,119 @@ async function run(label, fn) {
   }
 }
 
-$("btn-release").addEventListener("click", () => run("Load release", async () => {
+function check(text, name) {
+  const image = teensy.checkImage(text); // throws UpdateError with the reason
+  log(`File OK: ${name}, ${image.bytes} bytes, ${image.blocks.length} blocks to write.`, "ok");
+  manualImage = { image, name }; // the manual Write uses the last file checked
+  return manualImage;
+}
+
+async function loadFromServer() {
   const v = await fetchVersionJson();
   if (!v) throw new Error("firmware/version.json is missing or invalid.");
   const name = releaseFileName(v, THING_MODE_MT2);
-  log(`version.json: ${v.major}.${v.minor} ${v.label || ""} build ${v.build} (${v.commit}) → ${name}`);
+  log(`Release on the server: ${v.major}.${v.minor}${v.label ? " " + v.label : ""} build ${v.build} (${v.commit}): ${name}`);
   const res = await fetch(releaseFileUrl(v, THING_MODE_MT2), { cache: "no-store" });
   if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
-  checkText(await res.text(), name);
-}));
+  return check(await res.text(), name);
+}
 
-$("file").addEventListener("change", () => run("Choose file", async () => {
-  const f = $("file").files[0];
-  if (!f) return;
-  if (!/\.hex$/i.test(f.name)) {
-    log(`File refused: ${f.name}: MIDI Thing 2 firmware is a .hex file.`, "err");
-    setImage(null);
-    return;
-  }
-  checkText(await f.text(), f.name);
-}));
-
-$("btn-reboot").addEventListener("click", () => run("Restart in update mode", async () => {
-  await teensy.rebootToBootloader();
-  log("Restart sent. The module should leave the MIDI ports; then press \"Connect\".", "ok");
-}));
-
-$("btn-connect").addEventListener("click", () => run("Connect", async () => {
-  dev = await teensy.connectBootloader();
-  log(`Connected to ${dev.productName || "bootloader"}, Teensy 4.0 check passed.`, "ok");
-}));
-
-$("btn-write").addEventListener("click", () => run("Write", async () => {
-  if (!confirm(`Write ${$("file-status").textContent} to the module?`)) return;
+async function writeAndBoot(file) {
   const t0 = performance.now();
-  log("Writing… do not unplug the module.");
-  await teensy.flash(dev, image, (done, total) => {
-    $("progress").max = total;
-    $("progress").value = done;
-    $("progress-text").textContent = `${done} / ${total}`;
-  });
+  log(`Writing ${file.name}… do not unplug the module.`);
+  await teensy.flash(dev, file.image, progress);
   log(`Written in ${((performance.now() - t0) / 1000).toFixed(1)} s. Restarting the module.`, "ok");
   await teensy.boot(dev);
   dev = null;
+  pending = null;
   log("Done. Reload the editor to see the new version.", "ok");
+}
+
+/** The one-click update. getFile() runs after the port is chosen. */
+async function update(getFile) {
+  // 1. Module in update mode already (and remembered)? Otherwise its serial port.
+  let port = null;
+  dev = await teensy.findBootloader();
+  if (dev) {
+    log("Module already in update mode (permission remembered): no restart needed.", "ok");
+  } else {
+    log("Looking for the module…");
+    let got;
+    try {
+      got = await teensy.getModulePort();
+    } catch (e) {
+      log(e.message, "err");
+      log('If the module is already in update mode, press "Connect".');
+      pending = await getFile();
+      return;
+    }
+    port = got.port;
+    log(got.remembered
+      ? "Module found (permission remembered from an earlier update)."
+      : "Module chosen in the browser's list.", "ok");
+  }
+
+  // 2. File, checked before the module is touched.
+  const file = await getFile();
+
+  // 3. Confirm, restart in update mode.
+  if (!confirm(`Update the module with ${file.name}?\n\nExport your configuration first if you want a backup.`)) {
+    log("Update cancelled.");
+    return;
+  }
+  if (port) {
+    await teensy.rebootToBootloader(port);
+    log("Module restarting in update mode…");
+    // 4. Wait for it; continues by itself if Chrome remembers the module in update mode.
+    dev = await teensy.waitForBootloader(WAIT_BOOTLOADER_MS);
+    if (!dev) {
+      pending = file;
+      log('Chrome needs permission for the module in update mode: press "Connect" and choose it in the list.', "warn");
+      return;
+    }
+    log("Module in update mode found (permission remembered).", "ok");
+  }
+
+  // 5. Write.
+  await writeAndBoot(file);
+}
+
+$("btn-server").addEventListener("click", () => run("Update from server", () => update(loadFromServer)));
+
+$("file").addEventListener("change", () => run("Choose file", async () => {
+  picked = null;
+  const f = $("file").files[0];
+  if (!f) return;
+  if (!/\.hex$/i.test(f.name)) throw new Error(`${f.name}: MIDI Thing 2 firmware is a .hex file.`);
+  picked = check(await f.text(), f.name);
+}));
+
+$("btn-upload").addEventListener("click", () => run("Upload file", () => update(async () => picked)));
+
+$("btn-connect").addEventListener("click", () => run("Connect", async () => {
+  dev = await teensy.connectBootloader();
+  log("Connected to the module in update mode, Teensy 4.0 check passed.", "ok");
+  if (pending) {
+    if (!confirm(`Update the module with ${pending.name}?`)) {
+      log("Update cancelled. The module stays in update mode.");
+      pending = null;
+      return;
+    }
+    await writeAndBoot(pending);
+  }
+}));
+
+// Manual steps, for testing and recovery.
+$("btn-reboot").addEventListener("click", () => run("Restart in update mode", async () => {
+  const { port, remembered } = await teensy.getModulePort();
+  log(remembered ? "Module found (permission remembered)." : "Module chosen in the browser's list.");
+  await teensy.rebootToBootloader(port);
+  log('Restart sent. The module should leave the MIDI ports; then press "Connect".', "ok");
+}));
+
+$("btn-write").addEventListener("click", () => run("Write", async () => {
+  if (!confirm(`Write ${manualImage.name} to the module?`)) return;
+  await writeAndBoot(manualImage);
 }));
 
 $("btn-boot").addEventListener("click", () => run("Restart", async () => {
@@ -117,12 +194,12 @@ if (teensy.isSupported()) {
   navigator.hid.addEventListener("disconnect", (e) => {
     if (dev && e.device === dev) {
       dev = null;
-      log("Module in update mode disconnected.");
+      if (!busy) log("Module in update mode disconnected.");
       refresh();
     }
   });
 } else {
   log("This browser lacks Web Serial or WebHID: use Chrome or Edge on a computer.", "err");
-  for (const id of ["btn-reboot", "btn-connect"]) $(id).hidden = true;
+  busy = true;
 }
 refresh();

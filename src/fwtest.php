@@ -21,7 +21,10 @@ header('Cache-Control: no-cache');
     .status { margin: 4px 0; color: #fc6; }
     progress { width: 60%; vertical-align: middle; }
     #log { background: #111; border: 1px solid #333; height: 260px; overflow: auto; padding: 8px; font: 12px/1.5 monospace; white-space: pre-wrap; }
-    #log .ok { color: #8d8; } #log .err { color: #f77; }
+    #log .ok { color: #8d8; } #log .err { color: #f77; } #log .warn { color: #fc6; }
+    .sep { margin: 0 8px; color: #888; }
+    button.attention { outline: 2px solid #fc6; }
+    details { margin-top: 16px; } summary { cursor: pointer; color: #aaa; }
   </style>
 </head>
 <body>
@@ -29,21 +32,24 @@ header('Cache-Control: no-cache');
   <p class="note">Internal test page. Chrome or Edge on a computer. Keep the Teensy Loader app at hand to
     recover a module if something goes wrong.</p>
 
-  <h2>1. Firmware file</h2>
-  <button id="btn-release" type="button">Load release from server</button>
+  <h2>Update</h2>
+  <button id="btn-server" type="button">Update from server</button>
+  <span class="sep">or</span>
   <input id="file" type="file" accept=".hex" />
-  <div id="file-status" class="status">No file</div>
-
-  <h2>2. Update mode</h2>
-  <button id="btn-reboot" type="button">Restart module in update mode</button>
-  <button id="btn-connect" type="button">Connect to module in update mode</button>
-  <div class="note">"Connect" also works when the module is already in update mode (e.g. after an interrupted update).</div>
-  <div id="dev-status" class="status">Not connected</div>
-
-  <h2>3. Write</h2>
-  <button id="btn-write" type="button">Write firmware</button>
-  <button id="btn-boot" type="button">Restart module without writing</button>
+  <button id="btn-upload" type="button">Upload file</button>
+  <button id="btn-connect" type="button">Connect</button>
+  <div class="note">The first time on a computer the browser asks twice: once for the module, once for the
+    module in update mode ("Connect"). "Connect" also finishes an interrupted update.</div>
   <div><progress id="progress" value="0" max="1"></progress> <span id="progress-text"></span></div>
+
+  <details>
+    <summary>Manual steps</summary>
+    <button id="btn-reboot" type="button">Restart module in update mode</button>
+    <button id="btn-write" type="button">Write last checked file</button>
+    <button id="btn-boot" type="button">Restart module without writing</button>
+    <div class="note">Use "Connect" above between the restart and the write.</div>
+  </details>
+  <div id="dev-status" class="status">Not connected</div>
 
   <h2>Log</h2>
   <div id="log"></div>

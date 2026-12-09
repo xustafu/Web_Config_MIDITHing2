@@ -17,6 +17,7 @@
 > | 1. `intelHex.js` + `checkImage()` | Done; Node test passes (RC8 accepted; UF2, Teensy 4.1, damaged, truncated, out-of-range files refused) |
 > | 2. Reboot + connect (`teensyLoader.js`, `fwtest.php`) | Tested 2026-12-09, Chrome on Windows: 134-baud reboot, HID chooser, Teensy 4.0 check |
 > | 3. Write + restart | Tested 2026-12-09: RC8 → RC5 → RC8, version confirmed after reload, presets kept; 241 blocks in 2.3 s; cable pulled mid-write, module back in update mode on replug, finished with Connect + Write |
+> | One-click update on the test page (section 3.7) | Written, **to test**: does Chrome remember the module in update mode? |
 > | RP2354 (section 8) | Not started |
 > | Firmware card (section 1.1) | Not started, after the final look and feel |
 > **Date:** 2026-12-07, updated 2026-12-08 to build on the notice
@@ -371,6 +372,35 @@ Protocol from `teensy_loader_cli` and TyTools (HalfKay v3), both read for this p
   alone. **To verify on hardware.** A release that changes the save format can't load
   old saves anyway, so the page offers **"Export config (JSON)"** before updating.
 
+### 3.7 One click: Update from server / Upload file (decided 2026-12-09)
+
+The user presses **Update from server** or **Upload file**; the page asks for permissions
+only when Chrome needs them and logs every step:
+
+1. **The module's serial port, first thing in the click.** If the site may already use
+   exactly one MIDI Thing 2 serial port (permission given on an earlier update), use it
+   without a chooser; otherwise open the chooser. It comes first because a chooser needs
+   the click's user activation, which expires after a few seconds. Choosing the port
+   doesn't touch the module.
+2. Load and check the file (3.3), confirm.
+3. Restart in update mode (3.1), then look for the module in update mode for 5 s
+   (`navigator.hid.getDevices()`). Found: write without another click. Not found: Chrome
+   has no permission for it yet; the **Connect** button opens the chooser (a new click is
+   needed) and the update continues from there.
+4. Write and restart (3.4).
+
+If the module is already in update mode and Chrome remembers it, steps 1 and 3 are
+skipped. **First update on a computer: two choosers**, which is accepted. **To test:**
+whether Chrome remembers the module in update mode across updates (it only keeps
+permissions for USB devices that report a serial number). If it doesn't, the user presses
+**Connect** each time, without a chooser if Chrome still has the permission from the same
+session.
+
+**Two MIDI Thing 2 modules connected:** the browser's list shows both, but the entries
+look the same, so the user can't tell which is the one selected in the editor. If only one
+of them was allowed before, the page uses that one without asking. A SysEx command that
+restarts the selected module in update mode would fix both (open point 8).
+
 ---
 
 ## 4. User flow (Teensy): possible fuller version, later
@@ -447,6 +477,11 @@ a reference, not copied. TyTools is public domain and can be ported freely.
 7. **Size and checksum in `version.json`:** proposed `files` block for the release
    workflow's `version_json.py` (section 2.1). To agree with the firmware developer before
    **Update to latest** is built.
+8. **Restart in update mode over SysEx** (firmware change): the editor already talks to the
+   selected module over MIDI, so it could restart it in update mode without the serial
+   port. No serial chooser, and always the right module when several are connected
+   (section 3.7). Same idea for the RP2354 (section 8.2). To propose to the firmware
+   developer; not needed for the first version.
 
 ---
 
