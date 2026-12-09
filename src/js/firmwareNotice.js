@@ -26,7 +26,9 @@ const VERSION_JSON_URL = new URL("firmware/version.json", document.baseURI);
 
 // Modules the release workflow builds, by THING_mode. Any other module gets no notice.
 const RELEASE_FILES = {
-  2: { prefix: "MIDIThing2", ext: "hex" },         // MIDI Thing V2 (Teensy 4.0)
+  // MIDI Thing V2 (Teensy 4.0). For now the link opens the public GitHub release page
+  // instead of the file on this server. Change it with each release.
+  2: { prefix: "MIDIThing2", ext: "hex", releaseUrl: "https://github.com/Befaco/MIDIThing2/releases/tag/v1.3_RC8" },
   4: { prefix: "MidiThingyRP_2354", ext: "uf2" },  // MIDI Thingy (RP2354)
 };
 
@@ -119,6 +121,7 @@ async function _evaluate(id, thingMode, info) {
     thingMode,
     latest,
     fileUrl: file ? new URL(file, VERSION_JSON_URL).href : undefined,
+    releaseUrl: file ? RELEASE_FILES[thingMode].releaseUrl : undefined,
   });
 }
 
@@ -212,8 +215,14 @@ function _render(state) {
     p.append(RP2350_MANUAL_UPDATE);
   } else {
     const a = _el("a", "Download");
-    a.href = state.fileUrl;
-    a.download = "";
+    if (state.releaseUrl) {
+      a.href = state.releaseUrl;
+      a.target = "_blank";
+      a.rel = "noopener";
+    } else {
+      a.href = state.fileUrl;
+      a.download = "";
+    }
     p.append(a);
   }
   box.append(p);
