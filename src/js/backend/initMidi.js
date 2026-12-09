@@ -1,6 +1,6 @@
 import { q } from "../globals.js";
-import { onSysexReceive, sendIdentityRequest } from "./sysexMgt.js";
-import { requestConfig } from "../settingsFuncs.js";
+import { onSysexReceive } from "./sysexMgt.js";
+import { connectModule } from "../firmwareNotice.js";
 import { refreshWeb } from "./refreshWeb.js";
 import { selectDevice, activateMidiThingy, showSaveTipOnce } from "../domScripts.js";
 
@@ -165,11 +165,12 @@ function _initDeviceSelect() {
   // only if the SysEx bit is actually missing (see sysexMgt.js _storeGeneralData).
   // See USB_DEV_OPTIONS_CLOBBER_NOTES.md.
 
-  // sendIdentityRequest owns its own 500ms fallback timer internally and guarantees
-  // requestConfig fires exactly once — a separate setTimeout(requestConfig, 500) used
-  // to run alongside this unconditionally, firing a second time even when the identity
-  // reply arrived quickly, which raced two overlapping full config requests.
-  sendIdentityRequest(requestConfig);
+  // Identity request, firmware info, then requestConfig exactly once (firmwareNotice.js).
+  // sendIdentityRequest owns its own 500ms fallback timer internally — a separate
+  // setTimeout(requestConfig, 500) used to run alongside it unconditionally, firing a
+  // second time even when the identity reply arrived quickly, which raced two
+  // overlapping full config requests.
+  connectModule();
 }
 
 export function selectMIDIinput(inp) {

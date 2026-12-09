@@ -1,1 +1,7 @@
 .vscode/**
+
+# The current firmware release, copied unchanged from the firmware repo's GitHub release
+# (version.json + firmware files) and uploaded to the server. Not kept in this repo.
+src/firmware/version.json
+src/firmware/*.hex
+src/firmware/*.uf2

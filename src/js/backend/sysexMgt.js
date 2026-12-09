@@ -3,6 +3,7 @@ import { MIDIoutput } from "./initMidi.js";
 import { showModal } from "../domScripts.js";
 import { calculateVoiceId } from "../helpers.js";
 import { onMappingSlotUpdated } from "../mappingsUI.js";
+import { onFirmwareInfoReply } from "../firmwareNotice.js";
 
 /************************************************/
 /*              RECEIVE SYSEX                   */
@@ -18,7 +19,7 @@ import { onMappingSlotUpdated } from "../mappingsUI.js";
 /************************************************/
 
 
-let _moduleBase   = 0x09; // 0x09=MT2, 0x0B=RP  (firmware: Device = (usbDevNum<<4)|moduleBase)
+let _moduleBase   = 0x0A; // 0x0A=MT2 (0x08|THING_mode 2), 0x0C=RP (0x08|4)  (firmware: Device = (usbDevNum<<4)|moduleBase)
 let _targetDevNum = 0;    // 0-7
 
 export function setModuleBase(base)   { _moduleBase   = base & 0x0F; }
@@ -166,13 +167,15 @@ function _encodeAndSendPacket(type_and_num, index, dec_data) {
  * actual device number in the reply.  When the reply arrives, _targetDevNum
  * and _moduleBase are corrected and onReply() is called — exactly once, either
  * from the reply or (if none arrives) the fallbackDelay timeout, never both.
- * @param {Function|null} onReply  called once when the identity reply arrives (or fallback fires)
+ * onReply gets the reply's THING_mode, or null when no reply arrived (timer or no output),
+ * so callers can tell the two apart (firmwareNotice.js needs it).
+ * @param {Function|null} onReply  called once with THING_mode or null
  * @param {Number} fallbackDelay  ms to wait for a reply before calling onReply anyway
  */
 export function sendIdentityRequest(onReply = null, fallbackDelay = 500) {
   if (_identityFallbackTimer) { clearTimeout(_identityFallbackTimer); _identityFallbackTimer = null; }
   if (MIDIoutput == null) {
-    if (onReply) onReply(); // no MIDI output: skip straight to fallback
+    if (onReply) onReply(null); // no MIDI output: skip straight to fallback
     return;
   }
   _identityReplyCallback = onReply;
@@ -182,7 +185,7 @@ export function sendIdentityRequest(onReply = null, fallbackDelay = 500) {
     _identityFallbackTimer = null;
     const cb = _identityReplyCallback;
     _identityReplyCallback = null;
-    if (cb) cb();
+    if (cb) cb(null);
   }, fallbackDelay);
 }
 
@@ -208,12 +211,16 @@ export function onSysexReceive(msg) {
       const devNum    = msg.data[2]; // seChannel = usbDeviceNumber (raw byte, not packed)
       const thingMode = msg.data[6]; // fam1 = THING_mode (firmware compile-time constant, varies per build)
       if (LogRcvdSysex) console.log("Identity reply: device", devNum, "THING_mode", thingMode);
-      setTargetDevNum(devNum);
+      // Firmware up to 1.3 RC1 replies with seChannel = 0x7F ("disregard channel"), not its
+      // USB device number. Taking that as device 7 made every later reply from device 0 be
+      // dropped by the filter below: no ports shown. Such firmware has no device numbers at
+      // all, so keep the estimate from the device name.
+      if (devNum <= 7) setTargetDevNum(devNum);
       setModuleBase(0x08 | (thingMode & 0x07)); // bit3=msgType=1, bits[2:0]=moduleID
       if (_identityFallbackTimer) { clearTimeout(_identityFallbackTimer); _identityFallbackTimer = null; }
       const cb = _identityReplyCallback;
       _identityReplyCallback = null;
-      if (cb) cb();
+      if (cb) cb(thingMode);
     }
     return;
   }
@@ -322,6 +329,9 @@ function _processGeneralSysex(param, data) {
       }
       break;
     }
+    case 27: //"REQ_FIRMWARE_INFO": firmware version reply, see firmwareNotice.js
+      onFirmwareInfoReply(data);
+      break;
     case 4: //"SET_LEARN_MODE":
       if (LogRcvdSysex) console.log("Set Learn Mode " + data[0]);
       if (LogRcvdSysex) console.log(" ");

@@ -259,3 +259,60 @@
     font-size: 2.3rem;
   }
 }
+
+/* Firmware version under the title, and the update notice under the banner
+   (firmwareNotice.js). Temporary look until the editor redesign. */
+.banner-fw-version {
+  display: block;
+  font-size: 1.4rem;
+  font-weight: normal;
+  text-transform: none;
+  color: var(--grey3);
+}
+
+.banner-fw-version:empty {
+  display: none;
+}
+
+.fw-notice {
+  position: relative;
+  background: #3a3220;
+  border-bottom: 2px solid #c9a227;
+  color: var(--off-white);
+  font-size: 1.5rem;
+  line-height: 1.4;
+  padding: 0.8rem 4rem 0.8rem 2rem;
+}
+
+.fw-notice[hidden] {
+  display: none;
+}
+
+.fw-notice p {
+  margin: 0.2rem 0;
+}
+
+.fw-notice a {
+  color: #f0c93a;
+  text-decoration: underline;
+}
+
+.fw-notice-warning {
+  color: #f0c93a;
+}
+
+.fw-notice-small {
+  font-size: 1.3rem;
+  color: var(--grey3);
+}
+
+.fw-notice-close {
+  position: absolute;
+  top: 0.4rem;
+  right: 1rem;
+  background: none;
+  border: 0;
+  color: var(--off-white);
+  font-size: 2.2rem;
+  cursor: pointer;
+}
