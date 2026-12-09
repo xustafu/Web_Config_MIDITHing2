@@ -18,6 +18,11 @@
  */
 
 import { parseIntelHex, HexError } from "./intelHex.js";
+import { UpdateError } from "./updateError.js";
+
+export { UpdateError };
+export const MODULE_NAME = "MIDI Thing 2";
+export const FILE_EXT = "hex";
 
 export const TEENSY_VID = 0x16c0;
 export const PID_SERIAL = 0x0489;     // running firmware, USB_MIDI_SERIAL build
@@ -36,18 +41,17 @@ const TIMEOUT_FIRST_MS = 45000;       // first 5 blocks: the chip erase happens 
 const TIMEOUT_MS = 500;
 const RETRY_MS = 10;
 
-export class UpdateError extends Error {}
-
 const _sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Check a firmware file for MIDI Thing V2 and prepare it for writing.
- * @param {string} hexText the .hex file's contents
+ * @param {string|ArrayBuffer} hexText the .hex file's contents
  * @returns {{ data: Uint8Array, blocks: number[], bytes: number, size: number }}
  *   blocks: offsets of the 1024-byte blocks to write (the first block always included)
  * @throws {UpdateError} with a message for the user
  */
 export function checkImage(hexText) {
+  if (typeof hexText !== "string") hexText = new TextDecoder().decode(hexText);
   let img;
   try {
     img = parseIntelHex(hexText, FLASH_BASE, FLASH_SIZE);
@@ -71,7 +75,10 @@ export function checkImage(hexText) {
     }
     if (hasData) blocks.push(off);
   }
-  return { data: d, blocks, bytes: img.bytes, size: img.end };
+  return {
+    data: d, blocks, bytes: img.bytes, size: img.end,
+    summary: `${(img.bytes / 1024).toFixed(1)} KB, ${blocks.length} blocks to write`,
+  };
 }
 
 /** True when this browser has the APIs the Teensy update needs. */
@@ -170,10 +177,9 @@ export async function connectBootloader() {
       filters: [{ vendorId: TEENSY_VID, productId: PID_HALFKAY, usagePage: HALFKAY_USAGE_PAGE }],
     });
   } catch (e) {
-    const err = new UpdateError("Could not open the device chooser: " + e.message);
-    // No user activation left (the click was too long ago): a new click is needed.
-    err.needsClick = e.name === "SecurityError" || e.name === "NotAllowedError";
-    throw err;
+    // SecurityError / NotAllowedError: no user activation left, a new click is needed.
+    throw new UpdateError("Could not open the device chooser: " + e.message,
+      { needsClick: e.name === "SecurityError" || e.name === "NotAllowedError" });
   }
   if (!picked.length) throw new UpdateError("No module in update mode was selected.");
   const dev = picked.find(_isTeensy40);

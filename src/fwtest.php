@@ -29,14 +29,18 @@ header('Cache-Control: no-cache');
   </style>
 </head>
 <body>
-  <h1>Firmware update test: MIDI Thing 2 (Teensy 4.0)</h1>
-  <p class="note">Internal test page. Chrome or Edge on a computer. Keep the Teensy Loader app at hand to
-    recover a module if something goes wrong.</p>
+  <h1>Firmware update test</h1>
+  <p class="note">Internal test page. Chrome or Edge on a computer. To recover a module by hand: Teensy
+    Loader app for MIDI Thing 2, BOOTSEL button and drag-and-drop of the .uf2 for MIDI Thingy.</p>
+
+  <h2>Module</h2>
+  <label><input type="radio" name="module" value="2" checked /> MIDI Thing 2 (.hex)</label>
+  <label class="sep"><input type="radio" name="module" value="4" /> MIDI Thingy (.uf2)</label>
 
   <h2>Update</h2>
   <button id="btn-server" type="button">Update from server</button>
   <span class="sep">or</span>
-  <input id="file" type="file" accept=".hex" />
+  <input id="file" type="file" />
   <div class="note">Choose the firmware, then press "Start update". The first time on a computer the browser
     shows two lists: the module, then the module in update mode. If it asks for one more click, press
     "Continue". An interrupted update is finished the same way.</div>

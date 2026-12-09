@@ -18,7 +18,8 @@
 > | 2. Reboot + connect (`teensyLoader.js`, `fwtest.php`) | Tested 2026-12-09, Chrome on Windows: 134-baud reboot, HID chooser, Teensy 4.0 check |
 > | 3. Write + restart | Tested 2026-12-09: RC8 → RC5 → RC8, version confirmed after reload, presets kept; 241 blocks in 2.3 s; cable pulled mid-write, module back in update mode on replug, finished with Connect + Write |
 > | Choose firmware + Start update on the test page (section 3.7) | Tested 2026-12-09 on the server, Chrome on Windows: works. Serial port remembered; module in update mode **not** remembered, its chooser opens by itself every time (no Continue needed); about 8 s from Start to done |
-> | RP2354 (section 8) | Not started |
+> | RP2354: `uf2.js` check (8.9 step 1) | Done; Node test passes (RC8 accepted: 1148 blocks, 72 sectors; RP2040, RISC-V, Teensy `.hex`, truncated, duplicate, damaged and out-of-range files refused) |
+> | RP2354: `rpLoader.js` reboot, connect, write, verify (8.9 steps 2–3) | Written; write sequence passes against a simulated bootloader in Node; **to test on hardware** |
 > | Firmware card (section 1.1) | Not started, after the final look and feel |
 > **Date:** 2026-12-07, updated 2026-12-08 to build on the notice
 > **Part 1:** MIDI Thing V2 (Teensy 4.0), sections 3–7
@@ -572,9 +573,10 @@ disabled) to avoid it and the serial chooser; not needed now.
 
 ### 8.3 Check the firmware file (UF2)
 
-Checked on the current `MidiThingyRP_2354` build: 1139 blocks of 256 bytes, all family
-`0xe48bff59` (RP2350 Arm), flags `0x2000`, contiguous from `0x10000000` to `0x10047300`
-(about 285 KB).
+Checked on the RC8 release (`MidiThingyRP_2354_v1.3-RC8.uf2`, 2026-12-09): 1148 blocks of
+256 bytes, all family `0xe48bff59` (RP2350 Arm), flags `0x2000`, contiguous from
+`0x10000000` to `0x10047C00` (about 287 KB, 72 sectors). A block of family
+`0xe48bff57` (the erratum block picotool may add, 8.4) is skipped, not refused.
 
 Refuse the file unless:
 
@@ -648,10 +650,15 @@ with request `0x41` (bmRequestType `0x41`) plus clearing the endpoint halt.
 3. For every other 4 KB sector the image touches (72 for the current build): `FLASH_ERASE`,
    then `WRITE` the whole 4 KB in one command (pad unused bytes with `0xFF`). Progress
    bar = sectors done / total.
-4. **Write the first sector last.**
-5. Verify: `READ` every sector back and compare.
-6. `EXCLUSIVE_ACCESS(0)`, then `REBOOT2` with flags `0` (normal boot), delay **at least
-   1 ms** (the SDK notes a bootrom bug with delay 0).
+4. Verify: `READ` every other sector back and compare, **before** the first sector is
+   written.
+5. **Write the first sector last**, and verify it.
+6. `EXCLUSIVE_ACCESS(0)`, then `REBOOT2` with flags `0x4` (`REBOOT_TYPE_FLASH_UPDATE`,
+   param0 = `0x10000000`: the SDK's reboot type after a flash update, the same one a UF2
+   drop uses), delay 100 ms (**at least 1 ms**: the SDK notes a bootrom bug with delay
+   0). "Restart without writing" uses flags `0` (normal boot).
+7. **On any error,** erase the first sector again before giving up, so a half-written
+   image is never bootable.
 
 Steps 2 and 4 make an interrupted update safe: without a valid start sector, the RP2350
 stays in the bootloader by itself at the next power-up, so the user can simply retry. If
@@ -702,6 +709,7 @@ update was interrupted: the module stays in the bootloader and shows the drive.
 | File | Contents |
 |---|---|
 | `src/js/firmware/uf2.js` | UF2 parser and checks (8.3) → flash image + covered sectors |
+| `src/js/firmware/updateError.js` | Error with a message for the user, shared by both loaders |
 | `src/js/firmware/rpLoader.js` | `rebootToBootloader()`, `connectBootloader()`, `flash(image, onProgress)`, `boot()`. PICOBOOT only, no DOM |
 
 ### 8.9 Steps and tests
