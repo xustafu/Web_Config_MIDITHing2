@@ -1,6 +1,13 @@
 // Firmware version display and "update available" notice.
 // Spec: FIRMWARE_UPDATE_NOTICE.md (request/reply in section 1, connect sequence in 2,
-// latest.json and firmwareStatus() in 3, what the user sees in 4).
+// firmwareStatus() in 3, what the user sees in 4).
+//
+// The latest release is described by firmware/version.json, the file the firmware repo's
+// release workflow attaches to each GitHub release (.github/scripts/version_json.py):
+//   {"major":1,"minor":4,"label":"","build":950,"commit":"4d5e6f7"}
+// Publishing a release on the website = copying that version.json and the release's
+// firmware files into firmware/, unchanged. The file names are derived from the version
+// the same way the workflow names them (.github/scripts/release_info.py).
 //
 // Connect sequence, run on page load and when the user picks a device:
 //   1. Identity Request (sendIdentityRequest).
@@ -15,7 +22,21 @@ import { sendIdentityRequest, sendGeneralSysex } from "./backend/sysexMgt.js";
 import { requestConfig } from "./settingsFuncs.js";
 
 const FW_INFO_TIMEOUT_MS = 300;
-const LATEST_JSON_URL = new URL("firmware/latest.json", document.baseURI);
+const VERSION_JSON_URL = new URL("firmware/version.json", document.baseURI);
+
+// Modules the release workflow builds, by THING_mode. Any other module gets no notice.
+const RELEASE_FILES = {
+  2: { prefix: "MIDIThing2", ext: "hex" },         // MIDI Thing V2 (Teensy 4.0)
+  4: { prefix: "MidiThingyRP_2354", ext: "uf2" },  // MIDI Thingy (RP2354)
+};
+
+// Same as release_info.py: v<major>.<minor>[-<label made safe for a file name>]
+function _releaseFileName(version, thingMode) {
+  const f = RELEASE_FILES[thingMode];
+  if (!f) return undefined;
+  const suffix = String(version.label || "").replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^[_-]+|[_-]+$/g, "");
+  return `${f.prefix}_v${version.major}.${version.minor}${suffix ? "-" + suffix : ""}.${f.ext}`;
+}
 
 // Shown next to the download link for THING_mode 4 unless the firmware says it was built
 // for an RP2350 (chip 1). Kept in one place so it is easy to change or remove.
@@ -82,22 +103,22 @@ async function _evaluate(id, thingMode, info) {
   _render({ info, status: null });
   let json = null;
   try {
-    const res = await fetch(LATEST_JSON_URL, { cache: "no-store" });
+    const res = await fetch(VERSION_JSON_URL, { cache: "no-store" });
     if (res.ok) json = await res.json();
   } catch (e) {
     json = null; // no file or invalid JSON: version still shown, no notice
   }
   if (id !== _connectId) return;
-  const model = json && json.models ? json.models[thingMode] : undefined;
-  const latest = model ? json.version : undefined;
+  const valid = json && Number.isInteger(json.major) && Number.isInteger(json.minor);
+  const file = valid ? _releaseFileName(json, thingMode) : undefined;
+  const latest = file ? json : undefined;
   const status = firmwareStatus(info, latest);
   _render({
     info,
     status,
     thingMode,
     latest,
-    notes: json ? json.notes : undefined,
-    fileUrl: model ? new URL(model.file, LATEST_JSON_URL).href : undefined,
+    fileUrl: file ? new URL(file, VERSION_JSON_URL).href : undefined,
   });
 }
 
@@ -130,7 +151,7 @@ export function decodeFirmwareInfo(raw) {
 /**
  * First match wins (FIRMWARE_UPDATE_NOTICE.md, section 3).
  * @param {Object|null} info decoded reply, or null for firmware without command 27
- * @param {Object|undefined} latest json.version if json.models has this THING_mode
+ * @param {Object|undefined} latest version.json, if the release has a file for this THING_mode
  * @returns {'development'|'unknown'|'update'|'current'}
  */
 export function firmwareStatus(info, latest) {
@@ -194,18 +215,6 @@ function _render(state) {
     a.href = state.fileUrl;
     a.download = "";
     p.append(a);
-  }
-  if (state.notes) {
-    p.append(" · ");
-    if (/^https?:\/\//.test(state.notes)) {
-      const n = _el("a", "Release notes");
-      n.href = state.notes;
-      n.target = "_blank";
-      n.rel = "noopener";
-      p.append(n);
-    } else {
-      p.append(state.notes);
-    }
   }
   box.append(p);
   if (state.thingMode === THING_MODE_RP && !rpChip1) box.append(_el("p", RP2350_WARNING, "fw-notice-warning"));
