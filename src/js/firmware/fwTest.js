@@ -134,6 +134,15 @@ async function connect() {
   try {
     dev = await loader.connectBootloader();
   } catch (e) {
+    log(`List closed after ${((Date.now() - t0) / 1000).toFixed(1)} s: ${e.message}`, "warn");
+    // The pick may have been granted even though the browser reported an error.
+    const granted = await loader.findBootloader().catch(() => null);
+    if (granted) {
+      dev = granted;
+      log("The module in update mode is available anyway (permission granted).", "ok");
+      connected();
+      return;
+    }
     const closedByItself = e instanceof UpdateError && Date.now() - t0 < LIST_CLOSED_BY_ITSELF_MS;
     if (!e.needsClick && !closedByItself) throw e;
     log(e.needsClick

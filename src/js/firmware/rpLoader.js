@@ -179,8 +179,10 @@ export async function connectBootloader() {
   try {
     usb = await navigator.usb.requestDevice({ filters: [{ vendorId: RP_VID, productId: PID_BOOTSEL }] });
   } catch (e) {
-    if (e.name === "NotFoundError") throw new UpdateError("No module in update mode was selected.");
-    throw new UpdateError("Could not open the device chooser: " + e.message,
+    if (e.name === "NotFoundError") {
+      throw new UpdateError(`No module in update mode was selected (browser: ${e.name}: ${e.message}).`);
+    }
+    throw new UpdateError(`Could not open the device chooser (browser: ${e.name}: ${e.message}).`,
       { needsClick: e.name === "SecurityError" || e.name === "NotAllowedError" });
   }
   return _open(usb);
