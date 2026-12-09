@@ -1,7 +1,25 @@
 # Show the module's firmware version and offer updates
 
-**Status:** to be implemented. Written against branch `WebConfigRP2354` at `48d2fe9`; line
-numbers refer to that commit.
+**Status (2026-12-09):** implemented on branch `FirmwareUpdateNotice` (pushed, not yet
+merged into `WebConfigRP2354`). Written against `WebConfigRP2354` at `48d2fe9`; line
+numbers in the sections below refer to that commit.
+
+| Step | State |
+|---|---|
+| Command 27 request, decode, connect sequence (section 1, 2) | Done (`js/firmwareNotice.js`, `sysexMgt.js`) |
+| Ignore device number `0x7F` from firmware 1.2 to 1.3 RC1 | Done |
+| `firmwareStatus()` and reading `firmware/version.json` (section 3) | Done |
+| Version in the banner, update notice under it, RP2350 warning (section 4) | Done |
+| Hardcoded "V1.3" and "firmware 1.2" removed; Teensy device byte `0x0A` | Done |
+| `decodeFirmwareInfo()` / `firmwareStatus()` against the test table (section 5) | Passed in Node |
+| Browser test on the server with real modules (section 5, "On hardware") | **Pending** |
+| Merge `FirmwareUpdateNotice` into `WebConfigRP2354` | **Pending**, after the test |
+| Installation instructions and User Manual links | **Pending**, from the team |
+
+**Temporary:** the MIDI Thing 2 download link opens the public GitHub release page
+(`releaseUrl` in `RELEASE_FILES`, `firmwareNotice.js`), currently `v1.3_RC8`, and must be
+edited with each release. A permanent system comes with the upload plan. MIDI Thingy
+(RP2354) downloads the `.uf2` from `firmware/` as described in section 3.
 
 ## Changed 2026-12-08: the firmware now reports its chip
 
@@ -235,7 +253,8 @@ last, so the page never links to a file that isn't there yet.
   `A-Z a-z 0-9 _ -` replaced by `_` and `_`/`-` trimmed from both ends. Prefix and extension:
   `MIDIThing2` / `.hex` for `THING_mode` 2, `MidiThingyRP_2354` / `.uf2` for 4.
 - The version to compare with is the whole file, but only for `THING_mode` 2 and 4.
-- The download link is `new URL(fileName, versionJsonUrl)`.
+- The download link is `new URL(fileName, versionJsonUrl)`. Exception for now: MIDI Thing 2 links to the
+  GitHub release page instead (see Status at the top).
 - Fetch with `{ cache: 'no-store' }`. The no-cache rule in `src/.htaccess` only covers
   `.js` and `.css`.
 - No file, invalid JSON (no integer `major`/`minor`), or another `THING_mode`: **show no
