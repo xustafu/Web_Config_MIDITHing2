@@ -17,7 +17,7 @@
 > | 1. `intelHex.js` + `checkImage()` | Done; Node test passes (RC8 accepted; UF2, Teensy 4.1, damaged, truncated, out-of-range files refused) |
 > | 2. Reboot + connect (`teensyLoader.js`, `fwtest.php`) | Tested 2026-12-09, Chrome on Windows: 134-baud reboot, HID chooser, Teensy 4.0 check |
 > | 3. Write + restart | Tested 2026-12-09: RC8 → RC5 → RC8, version confirmed after reload, presets kept; 241 blocks in 2.3 s; cable pulled mid-write, module back in update mode on replug, finished with Connect + Write |
-> | Choose firmware + Start update on the test page (section 3.7) | Tested 2026-12-09 on the server, Chrome on Windows: works |
+> | Choose firmware + Start update on the test page (section 3.7) | Tested 2026-12-09 on the server, Chrome on Windows: works. Serial port remembered; module in update mode **not** remembered, its chooser opens by itself every time (no Continue needed); about 8 s from Start to done |
 > | RP2354 (section 8) | Not started |
 > | Firmware card (section 1.1) | Not started, after the final look and feel |
 > **Date:** 2026-12-07, updated 2026-12-08 to build on the notice
@@ -392,10 +392,11 @@ runs from it, and every step is logged:
 
 If the module is already in update mode (interrupted update) and Chrome remembers it,
 steps 1 to 3 are skipped; if it doesn't, cancelling the serial chooser leads to the
-update-mode chooser. **First update on a computer: two choosers**, which is accepted. **To test:**
-whether Chrome remembers the module in update mode across updates (it only keeps
-permissions for USB devices that report a serial number). If it doesn't, its chooser opens by itself
-after **Start update** each time.
+update-mode chooser. **First update on a computer: two choosers**, which is accepted. **Tested 2026-12-09
+(Chrome, Windows):** the serial port is remembered after the first update; the module in
+update mode is not (Chrome only keeps permissions for devices with a USB serial number),
+so its chooser opens by itself after **Start update** every time: one pick in the list,
+no extra click. RC8 → RC5 took about 8 s from Start to done.
 
 **Two MIDI Thing 2 modules connected:** the browser's list shows both, but the entries
 look the same, so the user can't tell which is the one selected in the editor. If only one
