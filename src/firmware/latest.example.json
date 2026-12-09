@@ -1,0 +1,9 @@
+{
+  "version": { "major": 1, "minor": 4, "label": "", "build": 950, "commit": "4d5e6f7" },
+  "date": "2027-01-15",
+  "notes": "Example only. Copy to latest.json for local testing; the real latest.json is uploaded to the server by hand with each release (FIRMWARE_UPLOAD_PLAN.md section 2.1).",
+  "models": {
+    "2": { "file": "MIDIThing2_v1.4.hex",        "size": 249856, "sha256": "..." },
+    "4": { "file": "MidiThingyRP_2354_v1.4.uf2", "size": 612352, "sha256": "..." }
+  }
+}

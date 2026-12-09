@@ -19,8 +19,8 @@
     </svg>
   </figure>
 
-  <h1 class="banner-title"><span id="title">MIDIThing2 V1.3</span><span class="banner-subtitle"
-    title="Editor build <?= htmlspecialchars(mt_build_id()) ?>, <?= date('j M Y', mt_build_time()) ?>"> | <?= mt_build_date() ?></span></h1>
+  <h1 class="banner-title"><span id="title">MIDIThing2</span><span class="banner-subtitle"
+    title="Editor build <?= htmlspecialchars(mt_build_id()) ?>, <?= date('j M Y', mt_build_time()) ?>"> | <?= mt_build_date() ?></span><span id="fw-version" class="banner-fw-version"></span></h1>
 
   <figure class="live-button">
     <svg
@@ -81,4 +81,7 @@
     </ul>
   </div>
 </header>
+<!-- Firmware update notice (firmwareNotice.js). Not at the bottom of the window: that
+     spot is the stale-files warning's (index.php). -->
+<div id="fw-notice" class="fw-notice" role="status" hidden></div>
 <!-- BANNER END -->

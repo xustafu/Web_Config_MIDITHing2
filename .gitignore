@@ -1,1 +1,4 @@
 .vscode/**
+
+# Published by hand on the server with each firmware release; never deploy a test copy.
+src/firmware/latest.json

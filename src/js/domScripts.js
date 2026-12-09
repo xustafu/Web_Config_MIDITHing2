@@ -2,7 +2,8 @@ import { q, qA } from './globals.js';
 import { getParent } from './helpers.js';
 import { setAvailableColors, changePortsColors } from './colorHandling.js';
 import { newNonVoiceFunction, newVoiceFunction, addFunctionToVoice } from './voiceHandling.js';
-import { sendParameterSysex, setModuleBase, setTargetDevNum, sendIdentityRequest, sendGeneralSysex } from './backend/sysexMgt.js';
+import { sendParameterSysex, setModuleBase, setTargetDevNum, sendGeneralSysex } from './backend/sysexMgt.js';
+import { connectModule } from './firmwareNotice.js';
 import { selectMIDIinput, selectMIDIoutput } from './backend/initMidi.js';
 import { drawAllADSR } from './backend/adsr.js';
 import { syncAllMappingSlots } from './mappingsUI.js';
@@ -85,9 +86,8 @@ export function selectDevice(li) {
   // firmware's actual usbDevNumber before requesting config.
   activateMidiThingy(name);
   showSaveTipOnce(name);
-  // sendIdentityRequest owns its own 500ms fallback timer internally and guarantees
-  // requestConfig fires exactly once — see sysexMgt.js.
-  sendIdentityRequest(requestConfig);
+  // Identity request, firmware info, then requestConfig exactly once (firmwareNotice.js).
+  connectModule();
 
   // Hide <ul> after click
   li.parentElement.classList.toggle('hidden', true);
@@ -105,7 +105,7 @@ export function activateMidiThingy(name = 'MidiThingyRP') {
   // Default to THING_mode=4 (0x0C) for RP hardware — identity reply corrects it for other modes.
   // 0x0C = 0x08|4 (RP2354), 0x0B = 0x08|3 (old RP2040). Using 0x0B as default caused device byte
   // mismatch when no identity reply arrived (firmware silently discards wrong module byte).
-  setModuleBase(isRP ? 0x0C : 0x09); // 0x09=MT2 (THING_mode=1), 0x0C=RP2354 (THING_mode=4)
+  setModuleBase(isRP ? 0x0C : 0x0A); // 0x0A=MT2 (THING_mode=2), 0x0C=RP2354 (THING_mode=4)
 
   // CRÍTICO: el firmware descarta sysex cuyo usbDevNumber no coincide con el suyo.
   // El firmware construye el nombre USB como "MidiThingyRP" (dev=0) o "MidiThingy<N>" (dev=N>0),
@@ -154,7 +154,7 @@ export function activateMidiThingy(name = 'MidiThingyRP') {
     }
   else {
     // Switching (back) to a MIDIThing2: undo the RP-only title/wrap/class changes above.
-    q('#title').innerHTML = "MIDIThing2 V1.3"
+    q('#title').innerHTML = "MIDIThing2"
     q('#head-title').innerHTML = "Web MIDI Thing 2"
     const mt2Wrap = q('.mt2-main-wrap');
     if (mt2Wrap) {
@@ -726,7 +726,7 @@ export function showModal(type, msg) {
   switch (type) {
     case 'credits':
       h1.innerHTML = "Credits";
-      p.innerHTML = "This web editor is designed to work with Befaco MIDI Thing 2 firmware 1.2.&nbsp;";
+      p.innerHTML = "This web editor is designed to work with Befaco MIDI Thing 2 and MIDI Thingy firmware.&nbsp;";
       p.innerHTML += "Please visit our website for further information, ";
       p.innerHTML += "and check Web configuration tool section of our User Manual: [Insert link here]<br/>";
       p.innerHTML += "<br/>Website developed by <a href='mailto:hugobraulio@gmail.com'>Hugo Vazquez</a> & Yago De la Torre";
