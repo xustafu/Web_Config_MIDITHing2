@@ -20,25 +20,9 @@
 import { q } from "./globals.js";
 import { sendIdentityRequest, sendGeneralSysex } from "./backend/sysexMgt.js";
 import { requestConfig } from "./settingsFuncs.js";
+import { RELEASE_FILES, fetchVersionJson, releaseFileUrl } from "./firmware/releaseFiles.js";
 
 const FW_INFO_TIMEOUT_MS = 300;
-const VERSION_JSON_URL = new URL("firmware/version.json", document.baseURI);
-
-// Modules the release workflow builds, by THING_mode. Any other module gets no notice.
-const RELEASE_FILES = {
-  // MIDI Thing V2 (Teensy 4.0). For now the link opens the public GitHub release page
-  // instead of the file on this server. Change it with each release.
-  2: { prefix: "MIDIThing2", ext: "hex", releaseUrl: "https://github.com/Befaco/MIDIThing2/releases/tag/v1.3_RC8" },
-  4: { prefix: "MidiThingyRP_2354", ext: "uf2" },  // MIDI Thingy (RP2354)
-};
-
-// Same as release_info.py: v<major>.<minor>[-<label made safe for a file name>]
-function _releaseFileName(version, thingMode) {
-  const f = RELEASE_FILES[thingMode];
-  if (!f) return undefined;
-  const suffix = String(version.label || "").replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^[_-]+|[_-]+$/g, "");
-  return `${f.prefix}_v${version.major}.${version.minor}${suffix ? "-" + suffix : ""}.${f.ext}`;
-}
 
 // Shown next to the download link for THING_mode 4 unless the firmware says it was built
 // for an RP2350 (chip 1). Kept in one place so it is easy to change or remove.
@@ -103,25 +87,18 @@ function _finishInfo(id, info) {
 
 async function _evaluate(id, thingMode, info) {
   _render({ info, status: null });
-  let json = null;
-  try {
-    const res = await fetch(VERSION_JSON_URL, { cache: "no-store" });
-    if (res.ok) json = await res.json();
-  } catch (e) {
-    json = null; // no file or invalid JSON: version still shown, no notice
-  }
+  const json = await fetchVersionJson(); // null: no file or invalid, version still shown, no notice
   if (id !== _connectId) return;
-  const valid = json && Number.isInteger(json.major) && Number.isInteger(json.minor);
-  const file = valid ? _releaseFileName(json, thingMode) : undefined;
-  const latest = file ? json : undefined;
+  const fileUrl = json ? releaseFileUrl(json, thingMode) : undefined;
+  const latest = fileUrl ? json : undefined;
   const status = firmwareStatus(info, latest);
   _render({
     info,
     status,
     thingMode,
     latest,
-    fileUrl: file ? new URL(file, VERSION_JSON_URL).href : undefined,
-    releaseUrl: file ? RELEASE_FILES[thingMode].releaseUrl : undefined,
+    fileUrl,
+    releaseUrl: fileUrl ? RELEASE_FILES[thingMode].releaseUrl : undefined,
   });
 }
 

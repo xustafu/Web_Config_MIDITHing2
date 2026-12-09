@@ -1,8 +1,24 @@
 # Firmware Upload from the Web Editor
 
-> **Status:** proposal, not implemented. Next step: the update notice is tested and merged
-> (its status table is at the top of the notice). Until then the notice's MIDI Thing 2
-> link points at the GitHub release page, by hand.
+> **Status (2026-12-09):** in progress on branch `FirmwareUpload`. The update notice is
+> done and merged (status table at the top of the notice); its MIDI Thing 2 link points at
+> the GitHub release page, by hand, until this plan replaces it.
+>
+> **Order of work:**
+> 1. MIDI Thing V2 (Teensy), steps 1–3 of section 7, driven from an internal test page
+>    (`fwtest.php`, not linked from the editor) so the site can be tested internally.
+> 2. MIDI Thingy (RP2354), the same steps (section 8.9, steps 1–4), on the same test page.
+> 3. Once both work and the final look and feel is decided: the Firmware card in the
+>    Global screen for both modules (section 1.1, section 7 step 5), and the test page is
+>    removed.
+>
+> | Step (section 7) | State |
+> |---|---|
+> | 1. `intelHex.js` + `checkImage()` | Done; Node test passes (RC8 accepted; UF2, Teensy 4.1, damaged, truncated, out-of-range files refused) |
+> | 2. Reboot + connect (`teensyLoader.js`, `fwtest.php`) | Written, **to test on hardware** |
+> | 3. Write + restart | Written, **to test on hardware** |
+> | RP2354 (section 8) | Not started |
+> | Firmware card (section 1.1) | Not started, after the final look and feel |
 > **Date:** 2026-12-07, updated 2026-12-08 to build on the notice
 > **Part 1:** MIDI Thing V2 (Teensy 4.0), sections 3–7
 > **Part 2:** RP2354 modules (MidiThingyRP), section 8
@@ -310,7 +326,7 @@ Before rebooting the module (so a bad file never leaves it in the bootloader):
    `0x00800000`, a MicroMod image `0x01000000`. TyTools uses the same fields
    (`teensy_identify_models`). Checked on a current `MIDITHING_V2_b4` build: data at
    `0x60000000`–`0x6003CFFF` (244 KB), tag `FCFB`, flash size `0x00200000`,
-   244 non-empty blocks.
+   244 blocks, 241 of them written (3 hold only `0xFF` and are skipped; RC8 release, 2026-12-09).
 3. **Right model:** the website chooses the file from the connected module's
    `THING_mode` (Identity Reply byte 6), never lets the user choose. Only MIDI Thing V2
    (mode 2) is updated; the old MIDIThingy Teensy hardware is not supported.
@@ -382,6 +398,8 @@ Don't send any MIDI to the module during steps 3–4.
 
 | File | Contents |
 |---|---|
+| `src/js/firmware/releaseFiles.js` | `version.json` URL, file-name rule, fetch. Shared with the update notice (done) |
+| `src/fwtest.php`, `src/js/firmware/fwTest.js` | Internal test page for steps 1–3 and the RP steps. Removed once the card exists |
 | `src/js/firmware/intelHex.js` | Intel HEX parser → `{ data: Uint8Array, mask }` with address offset. Written from scratch (the PoC's parser is fixed at 64 KB) |
 | `src/js/firmware/teensyLoader.js` | Protocol only: `rebootToBootloader()`, `connectBootloader()`, `checkImage()`, `flash(image, onProgress)`, `boot()`. No DOM |
 | `src/js/firmware/uf2.js`, `rpLoader.js` | RP module: see section 8.8 |
