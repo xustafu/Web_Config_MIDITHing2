@@ -62,10 +62,11 @@
   </div>
   <!-- CLOCK RES END -->
 
-  <!-- CLOCK MULT -->
-  <div class="box-num-single" id="clock-multiplier-<?= $port_id ?>">
+  <!-- CLOCK MULT: the firmware pulses every Res x N ticks, so N lengthens the spacing -->
+  <div class="box-num-single" id="clock-multiplier-<?= $port_id ?>"
+    title="One pulse every N of the selected resolution. 8th × 3 = a pulse every dotted quarter.">
     <label for="clock-multiplier-input-<?= $port_id ?>"
-      class="box-num-single-label">Mult&nbsp;x</label> <!-- inline -->
+      class="box-num-single-label">Every&nbsp;×</label> <!-- inline -->
     <div class="input-number-wrap round-sm">
       <input
         type="text"
@@ -85,6 +86,9 @@
     </div>
   </div>
   <!-- CLOCK CLOCK MULT END -->
+
+  <!-- CLOCK LENGTH: resulting pulse spacing, filled by clockLengthLabel() -->
+  <div class="clock-length" id="clock-length-<?= $port_id ?>" aria-live="polite">= 1/4</div>
 
   <!-- CLOCK STOP -->
   <div class="toggle-wrap" id="clock-stop-<?=$port_id?>">

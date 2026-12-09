@@ -67,3 +67,32 @@ export function calculateVoiceId(voice) {
   //voices.sort((a,b)=>a-b);//so that the array is sorted numerically instead of lexicographically
   return "V"+(voices.indexOf(voice)+1);
 }
+
+// Note values by MIDI clock ticks (24 per quarter), for clockLengthLabel()
+const CLOCK_NOTE_NAMES = { 3: '32nd', 6: '16th', 12: '8th', 24: '¼', 48: '½', 96: 'whole' };
+
+/**
+ * Pulse spacing of a clock port following MIDI clock. The firmware pulses every
+ * div x mult ticks (IOPort::tickMIDIClock), so this reads "= 3/8 · dotted ¼" for 8th x 3:
+ * the fraction stays in the selected unit, plus the note name when it is a plain or
+ * dotted note value or a whole number of bars.
+ *
+ * @param {Number} div PORTCLKDIV in ticks (Res)
+ * @param {Number} mult PORTCLKMULT (Every x)
+ * @returns {String}
+ */
+export function clockLengthLabel(div, mult) {
+  div = Number(div);
+  mult = Number(mult) || 1;
+  const ticks = div * mult;
+  const bars = n => `${n} ${n === 1 ? 'bar' : 'bars'}`;
+  if (div >= 96) return `= ${bars(ticks / 96)}`; // whole, double, long
+  if (!CLOCK_NOTE_NAMES[div]) return `= ${ticks} ${ticks === 1 ? 'tick' : 'ticks'}`; // qn/24
+  const label = `= ${mult}/${96 / div}`;
+  if (mult === 1) return label;
+  let name = '';
+  if (ticks % 96 === 0) name = bars(ticks / 96);
+  else if (CLOCK_NOTE_NAMES[ticks]) name = CLOCK_NOTE_NAMES[ticks];
+  else if (ticks % 3 === 0 && CLOCK_NOTE_NAMES[ticks * 2 / 3]) name = `dotted ${CLOCK_NOTE_NAMES[ticks * 2 / 3]}`;
+  return name ? `${label} · ${name}` : label;
+}

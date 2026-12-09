@@ -14,6 +14,7 @@ import {
   activateMidiThingy,
   switchView
 } from './domScripts.js';
+import { clockLengthLabel } from './helpers.js';
 import { sendParameterSysex, sendGeneralSysex, sendSysex, bpmToPeriod, sendMidiStart, sendMidiStop, sendWipeSaves, getTargetDevNum, flushFunctBundles } from './backend/sysexMgt.js';
 import { requestConfigDebounced, handleFiles } from './settingsFuncs.js';
 import { drawAllADSR } from './backend/adsr.js';
@@ -214,8 +215,20 @@ qA('.clock-radio').forEach(input => {
     q('#clock-divider-input-' + port_id).disabled = !use_midi_clock;
     q("#clock-multiplier-" + port_id).dataset.disabled = !use_midi_clock;
     q("#clock-multiplier-input-" + port_id).disabled = !use_midi_clock;
+    q('#clock-length-' + port_id).dataset.disabled = !use_midi_clock;
     q('#clock-com-bpm-' + port_id).checked = use_midi_clock;
     q('#clock-com-divider-' + port_id).checked = !use_midi_clock;
+  });
+});
+
+/**
+ * CLOCK > pulse spacing line follows Res and Every x as they are edited
+ */
+qA('[id^="clock-divider-input-"], [id^="clock-multiplier-input-"]').forEach(input => {
+  input.addEventListener('change', e => {
+    var port_id = BoxNames[Number(e.target.dataset.mtPort)];
+    q('#clock-length-' + port_id).textContent = clockLengthLabel(
+      q('#clock-divider-input-' + port_id).value, q('#clock-multiplier-input-' + port_id).value);
   });
 });
 
