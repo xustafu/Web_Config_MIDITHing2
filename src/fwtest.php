@@ -25,6 +25,8 @@ header('Cache-Control: no-cache');
     .sep { margin: 0 8px; color: #888; }
     button.attention { outline: 2px solid #fc6; }
     .confirm { margin: 8px 0; padding: 8px 10px; border: 1px solid #fc6; }
+    .unplug-warning { margin: 8px 0; padding: 10px 12px; background: #a00; color: #fff; font-weight: bold; }
+    .confirm-warning { display: block; margin: 4px 0; color: #f77; font-weight: bold; }
     details { margin-top: 16px; } summary { cursor: pointer; color: #aaa; }
   </style>
 </head>
@@ -44,8 +46,13 @@ header('Cache-Control: no-cache');
   <div class="note">Choose the firmware, then press "Start update". The first time on a computer the browser
     shows two lists: the module, then the module in update mode. If it asks for one more click, press
     "Continue". An interrupted update is finished the same way.</div>
+  <div id="unplug-warning" class="unplug-warning" role="alert" hidden>
+    Updating: DO NOT UNPLUG THE MODULE, switch off its power or close this page until it says "Done".
+  </div>
   <div id="confirm" class="confirm" hidden>
     <span id="confirm-text"></span>
+    <span id="confirm-warning" class="confirm-warning" hidden>Do not unplug the module or switch off its power
+      during the update.</span>
     <button id="btn-start" type="button">Start update</button>
     <button id="btn-cancel" type="button">Cancel</button>
   </div>

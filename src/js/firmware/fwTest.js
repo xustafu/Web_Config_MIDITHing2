@@ -82,8 +82,9 @@ async function run(label, fn) {
  * @returns {Promise<boolean>} true when the action is clicked (the code after the await
  *   still runs inside that click's user activation), false on Cancel
  */
-function ask(text, action) {
+function ask(text, action, { warning = false } = {}) {
   $("confirm-text").textContent = text;
+  $("confirm-warning").hidden = !warning;
   $("btn-start").textContent = action;
   $("confirm").hidden = false;
   return new Promise((resolve) => {
@@ -110,7 +111,7 @@ function connected() {
 
 async function writeAndBoot() {
   const t0 = performance.now();
-  log(`Writing ${file.name}… do not unplug the module.`);
+  log(`Writing ${file.name}… DO NOT UNPLUG THE MODULE.`, "warn");
   await loader.flash(dev, file.image, progress);
   log(`Written${mode === 4 ? " and verified" : ""} in ${((performance.now() - t0) / 1000).toFixed(1)} s. Restarting the module.`, "ok");
   await loader.boot(dev);
@@ -156,8 +157,17 @@ async function connect() {
   connected();
 }
 
-/** Everything after "Start update" (runs inside its click). */
+/** Everything after "Start update" (runs inside its click), with the unplug warning shown. */
 async function startUpdate() {
+  $("unplug-warning").hidden = false;
+  try {
+    await _startUpdate();
+  } finally {
+    $("unplug-warning").hidden = true;
+  }
+}
+
+async function _startUpdate() {
   dev = await loader.findBootloader();
   if (dev) {
     log("Module already in update mode (permission remembered): no restart needed.", "ok");
@@ -202,7 +212,7 @@ async function startUpdate() {
 /** After a firmware is chosen: the Start box. */
 async function offerStart() {
   if (!(await ask(`Update the ${loader.MODULE_NAME} with ${file.name}? Export your configuration first if you want a backup.`,
-    "Start update"))) {
+    "Start update", { warning: true }))) {
     log("Update cancelled.");
     return;
   }

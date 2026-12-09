@@ -19,7 +19,7 @@
 > | 3. Write + restart | Tested 2026-12-09: RC8 → RC5 → RC8, version confirmed after reload, presets kept; 241 blocks in 2.3 s; cable pulled mid-write, module back in update mode on replug, finished with Connect + Write |
 > | Choose firmware + Start update on the test page (section 3.7) | Tested 2026-12-09 on the server, Chrome on Windows: works. Serial port remembered; module in update mode **not** remembered, its chooser opens by itself every time (no Continue needed); about 8 s from Start to done |
 > | RP2354: `uf2.js` check (8.9 step 1) | Done; Node test passes (RC8 accepted: 1148 blocks, 72 sectors; RP2040, RISC-V, Teensy `.hex`, truncated, duplicate, damaged and out-of-range files refused) |
-> | RP2354: `rpLoader.js` reboot, connect, write, verify (8.9 steps 2–3) | Tested 2026-12-09, Chrome on Windows: RC8 written and verified in 5.8 s. Windows needed no driver. Chrome **remembers** the module in update mode (USB serial = 16 hex digits), so from the second update nothing is asked: no list, no Continue. First pick: Chrome reported "nothing selected" although the user picked; the page now checks for a granted device after such an error. **Still to test:** older firmware and back, saves kept, cable pulled mid-write |
+> | RP2354: `rpLoader.js` reboot, connect, write, verify (8.9 steps 2–3) | Tested 2026-12-09, Chrome on Windows: RC8 written and verified in 5.8 s. Windows needed no driver. Chrome **remembers** the module in update mode (USB serial = 16 hex digits), so from the second update nothing is asked: no list, no Continue. First pick: Chrome reported "nothing selected" although the user picked; the page now checks for a granted device after such an error. Older firmware and back: works. Bootloader USB serial = the chip ID the firmware reports (`B56B8A956D5D7BFF` = tooltip `b5:6b:8a:95:6d:5d:7b:ff`), so the card can check it writes to the selected module. **Cable pulled mid-write: the module needed BOOTSEL to recover** (not investigated further; decided 2026-12-09: warn the user not to unplug, see 1.1) |
 > | Firmware card (section 1.1) | Not started, after the final look and feel |
 > **Date:** 2026-12-07, updated 2026-12-08 to build on the notice
 > **Part 1:** MIDI Thing V2 (Teensy 4.0), sections 3–7
@@ -110,6 +110,10 @@ A new **FIRMWARE** card in `src/includes/global_settings.php`, in the right colu
     section 3; RP: section 8). The serial/HID/USB choosers appear in between; the status line
     says which one to pick.
   - Show progress and errors in the card. At the end, a **Reload editor** button.
+  - **Warn not to unplug** (decided 2026-12-09): in the confirmation, and as a prominent
+    warning for the whole update: *"DO NOT UNPLUG THE MODULE, switch off its power or close
+    this page until it says Done."* An MIDI Thingy cut off mid-write needed its BOOTSEL
+    button to recover in testing (8.7).
 - **Disabled, with the reason as a tooltip, when:** no module is identified (no Identity
   Reply); the browser lacks the needed APIs (only Chrome and Edge have them);
   `version.json` can't be loaded (only **Update to latest**). **Open point:** the notice
@@ -706,7 +710,9 @@ update was interrupted: the module stays in the bootloader and shows the drive.
 ### 8.7 After the update and failure cases
 
 - After `REBOOT2` the module runs the new firmware: **Reload editor**, as for Teensy.
-- Interrupted write: the module stays in the bootloader (8.4). The card's "My module is
+- Interrupted write: designed so the module stays in the bootloader (8.4). **In testing
+  (2026-12-09) a module with the cable pulled mid-write needed the BOOTSEL button to
+  recover**; the page warns not to unplug (1.1). The card's "My module is
   already in update mode" goes straight to 8.4, skipping the reboot. A module in the
   bootloader can't send its chip byte, so this path treats it as chip 0, like every
   shipped unit (rule at the top). No extra question for the user.
