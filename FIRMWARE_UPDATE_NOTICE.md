@@ -1,7 +1,7 @@
 # Show the module's firmware version and offer updates
 
-**Status (2026-12-09):** implemented on branch `FirmwareUpdateNotice` (pushed, not yet
-merged into `WebConfigRP2354`). Written against `WebConfigRP2354` at `48d2fe9`; line
+**Status (2026-12-09):** implemented, tested on the server with real modules and merged
+into `WebConfigRP2354`. Written against `WebConfigRP2354` at `48d2fe9`; line
 numbers in the sections below refer to that commit.
 
 | Step | State |
@@ -12,8 +12,8 @@ numbers in the sections below refer to that commit.
 | Version in the banner, update notice under it, RP2350 warning (section 4) | Done |
 | Hardcoded "V1.3" and "firmware 1.2" removed; Teensy device byte `0x0A` | Done |
 | `decodeFirmwareInfo()` / `firmwareStatus()` against the test table (section 5) | Passed in Node |
-| Browser test on the server with real modules (section 5, "On hardware") | **Pending** |
-| Merge `FirmwareUpdateNotice` into `WebConfigRP2354` | **Pending**, after the test |
+| Browser test on the server with real modules, old and current firmware (section 5, "On hardware") | Passed 2026-12-09 |
+| Merge `FirmwareUpdateNotice` into `WebConfigRP2354` | Done |
 | Installation instructions and User Manual links | **Pending**, from the team |
 
 **Temporary:** the MIDI Thing 2 download link opens the public GitHub release page

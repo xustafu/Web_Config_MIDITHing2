@@ -1,6 +1,6 @@
 # Firmware Upload from the Web Editor
 
-> **Status:** proposal, not implemented. Next step after the update notice is tested and merged
+> **Status:** proposal, not implemented. Next step: the update notice is tested and merged
 > (its status table is at the top of the notice). Until then the notice's MIDI Thing 2
 > link points at the GitHub release page, by hand.
 > **Date:** 2026-12-07, updated 2026-12-08 to build on the notice
