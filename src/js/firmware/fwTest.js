@@ -122,13 +122,23 @@ function listHint() {
   return loader.BOOTLOADER_LIST_NAME ? ` (listed as "${loader.BOOTLOADER_LIST_NAME}")` : "";
 }
 
-/** Connect to the module in update mode; asks for one more click if Chrome needs it. */
+const LIST_CLOSED_BY_ITSELF_MS = 1500;
+
+/**
+ * Connect to the module in update mode. Asks for one more click if Chrome refused the
+ * list (click too old), or if the list closed by itself almost at once, which happens
+ * when another window takes the focus (e.g. Windows opening the module's drive).
+ */
 async function connect() {
+  const t0 = Date.now();
   try {
     dev = await loader.connectBootloader();
   } catch (e) {
-    if (!e.needsClick) throw e;
-    log("The browser needs one more click to show the module in update mode.", "warn");
+    const closedByItself = e instanceof UpdateError && Date.now() - t0 < LIST_CLOSED_BY_ITSELF_MS;
+    if (!e.needsClick && !closedByItself) throw e;
+    log(e.needsClick
+      ? "The browser needs one more click to show the module in update mode."
+      : "The browser's list closed by itself (another window took the focus).", "warn");
     if (!(await ask(`Choose the module in update mode${listHint()} in the browser's list.`, "Continue"))) {
       throw new Error("Cancelled. The module stays in update mode: start the update again.");
     }
@@ -162,10 +172,17 @@ async function startUpdate() {
 
   await loader.rebootToBootloader(got.port);
   log("Module restarting in update mode…");
-  dev = await loader.waitForBootloader(WAIT_REMEMBERED_MS);
+  dev = await loader.waitForBootloader(loader.WAIT_REMEMBERED_MS || WAIT_REMEMBERED_MS);
   if (dev) {
     log("Module in update mode found (permission remembered).", "ok");
     connected();
+  } else if (loader.ASK_BEFORE_BOOTLOADER_LIST) {
+    log("Module in update mode. Windows may open a window for its drive: come back here and press \"Continue\".", "warn");
+    if (!(await ask(`Windows may have opened a window for the module's drive; you can close it. ` +
+      `Press Continue, then choose the module${listHint()} in the browser's list.`, "Continue"))) {
+      throw new Error("Cancelled. The module stays in update mode until it is unplugged; start the update again.");
+    }
+    await connect();
   } else {
     log(`Choose the module in update mode${listHint()} in the browser's list (it appears there after a moment).`);
     await connect();

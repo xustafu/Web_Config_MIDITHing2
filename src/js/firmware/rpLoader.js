@@ -22,6 +22,11 @@ export { UpdateError };
 export const MODULE_NAME = "MIDI Thingy";
 export const FILE_EXT = "uf2";
 export const BOOTLOADER_LIST_NAME = "RP2350 Boot"; // how the browser's list shows it (8.1)
+// After the restart the bootloader's USB drive appears and Windows may open a window for
+// it, which takes the focus from Chrome and closes its device list at once (tested
+// 2026-12-09). So the page asks for a click before opening the list.
+export const ASK_BEFORE_BOOTLOADER_LIST = true;
+export const WAIT_REMEMBERED_MS = 3000; // the bootloader takes a moment to appear
 
 const RP_VID = 0x2e8a;
 const PID_SERIAL = 0x1001;   // running firmware (boards/MidiThingyRP_2354.json)

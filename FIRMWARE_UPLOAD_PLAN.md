@@ -615,6 +615,14 @@ if (!dev.configuration) await dev.selectConfiguration(1);
 
 As with Teensy, `requestDevice` needs a second user click after the serial reboot.
 
+**Tested 2026-12-09:** opening the WebUSB list right after the reboot fails on Windows:
+the bootloader's USB drive appears, Windows opens a window for it, Chrome loses the
+focus and closes the list at once (reported as "nothing selected"). So for MIDI Thingy
+the page waits up to 3 s for a remembered bootloader, then asks for a click
+(**Continue**, telling the user the drive window can be closed) before opening the list.
+The SysEx restart with the USB drive disabled (open point 8, `reset_usb_boot` flag
+`0x01`) would avoid the window altogether.
+
 **Commands:** each is a 32-byte little-endian packet on the bulk OUT endpoint:
 
 | Offset | Field | Value |
