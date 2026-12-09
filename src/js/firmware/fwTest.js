@@ -7,9 +7,12 @@
  *      comes first because a chooser needs the click's user activation, which expires
  *      after a few seconds. Choosing the port does not touch the module.
  *   2. load and check the firmware file;
- *   3. confirm, then restart the module in update mode (134 baud);
- *   4. wait for the module in update mode. If Chrome remembers it, continue by itself;
- *      otherwise the "Connect" button asks for permission (a new click is needed);
+ *   3. "Start update" (a button on the page, not confirm(): its click gives a fresh user
+ *      activation), then restart the module in update mode (134 baud);
+ *   4. wait briefly for the module in update mode. If Chrome remembers it, continue by
+ *      itself; otherwise open the chooser right away, still within the Start click's
+ *      activation. The chooser lists the module as soon as it appears. Only if Chrome
+ *      refuses the chooser (activation expired) does the "Connect" button take over;
  *   5. write, restart.
  * If the module is already in update mode (interrupted update) and Chrome remembers it,
  * steps 1 and 3 are skipped.
@@ -19,7 +22,7 @@ import * as teensy from "./teensyLoader.js";
 import { fetchVersionJson, releaseFileName, releaseFileUrl } from "./releaseFiles.js";
 
 const THING_MODE_MT2 = 2;
-const WAIT_BOOTLOADER_MS = 5000;
+const WAIT_REMEMBERED_MS = 1500; // then open the chooser while the Start click still counts
 const $ = (id) => document.getElementById(id);
 
 let picked = null;  // { image, name }: file chosen with "Choose file…", checked
@@ -86,6 +89,22 @@ async function loadFromServer() {
   return check(await res.text(), name);
 }
 
+/** Show the Start/Cancel panel; resolves true on Start (inside its click), false on Cancel. */
+function askStart(name) {
+  $("confirm-text").textContent =
+    `Update the module with ${name}? Export your configuration first if you want a backup.`;
+  $("confirm").hidden = false;
+  return new Promise((resolve) => {
+    const done = (ok) => {
+      $("confirm").hidden = true;
+      $("btn-start").onclick = $("btn-cancel").onclick = null;
+      resolve(ok);
+    };
+    $("btn-start").onclick = () => done(true);
+    $("btn-cancel").onclick = () => done(false);
+  });
+}
+
 async function writeAndBoot(file) {
   const t0 = performance.now();
   log(`Writing ${file.name}… do not unplug the module.`);
@@ -124,22 +143,31 @@ async function update(getFile) {
   // 2. File, checked before the module is touched.
   const file = await getFile();
 
-  // 3. Confirm, restart in update mode.
-  if (!confirm(`Update the module with ${file.name}?\n\nExport your configuration first if you want a backup.`)) {
+  // 3. Confirm with a click on the page, then restart in update mode.
+  log(`Ready: press "Start update" to write ${file.name}.`);
+  if (!(await askStart(file.name))) {
     log("Update cancelled.");
     return;
   }
   if (port) {
     await teensy.rebootToBootloader(port);
     log("Module restarting in update mode…");
-    // 4. Wait for it; continues by itself if Chrome remembers the module in update mode.
-    dev = await teensy.waitForBootloader(WAIT_BOOTLOADER_MS);
-    if (!dev) {
-      pending = file;
-      log('Chrome needs permission for the module in update mode: press "Connect" and choose it in the list.', "warn");
-      return;
+    // 4. Remembered: found by itself. Otherwise the chooser, while the Start click counts.
+    dev = await teensy.waitForBootloader(WAIT_REMEMBERED_MS);
+    if (dev) {
+      log("Module in update mode found (permission remembered).", "ok");
+    } else {
+      log("Choose the module in update mode in the browser's list (it appears there after a moment).");
+      try {
+        dev = await teensy.connectBootloader();
+      } catch (e) {
+        if (!e.needsClick) throw e;
+        pending = { ...file, confirmed: true };
+        log('Chrome did not open the list by itself: press "Connect" and choose the module there.', "warn");
+        return;
+      }
+      log("Connected to the module in update mode, Teensy 4.0 check passed.", "ok");
     }
-    log("Module in update mode found (permission remembered).", "ok");
   }
 
   // 5. Write.
@@ -162,7 +190,7 @@ $("btn-connect").addEventListener("click", () => run("Connect", async () => {
   dev = await teensy.connectBootloader();
   log("Connected to the module in update mode, Teensy 4.0 check passed.", "ok");
   if (pending) {
-    if (!confirm(`Update the module with ${pending.name}?`)) {
+    if (!pending.confirmed && !confirm(`Update the module with ${pending.name}?`)) {
       log("Update cancelled. The module stays in update mode.");
       pending = null;
       return;

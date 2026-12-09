@@ -24,6 +24,7 @@ header('Cache-Control: no-cache');
     #log .ok { color: #8d8; } #log .err { color: #f77; } #log .warn { color: #fc6; }
     .sep { margin: 0 8px; color: #888; }
     button.attention { outline: 2px solid #fc6; }
+    .confirm { margin: 8px 0; padding: 8px 10px; border: 1px solid #fc6; }
     details { margin-top: 16px; } summary { cursor: pointer; color: #aaa; }
   </style>
 </head>
@@ -40,6 +41,11 @@ header('Cache-Control: no-cache');
   <button id="btn-connect" type="button">Connect</button>
   <div class="note">The first time on a computer the browser asks twice: once for the module, once for the
     module in update mode ("Connect"). "Connect" also finishes an interrupted update.</div>
+  <div id="confirm" class="confirm" hidden>
+    <span id="confirm-text"></span>
+    <button id="btn-start" type="button">Start update</button>
+    <button id="btn-cancel" type="button">Cancel</button>
+  </div>
   <div><progress id="progress" value="0" max="1"></progress> <span id="progress-text"></span></div>
 
   <details>

@@ -170,7 +170,10 @@ export async function connectBootloader() {
       filters: [{ vendorId: TEENSY_VID, productId: PID_HALFKAY, usagePage: HALFKAY_USAGE_PAGE }],
     });
   } catch (e) {
-    throw new UpdateError("Could not open the device chooser: " + e.message);
+    const err = new UpdateError("Could not open the device chooser: " + e.message);
+    // No user activation left (the click was too long ago): a new click is needed.
+    err.needsClick = e.name === "SecurityError" || e.name === "NotAllowedError";
+    throw err;
   }
   if (!picked.length) throw new UpdateError("No module in update mode was selected.");
   const dev = picked.find(_isTeensy40);
