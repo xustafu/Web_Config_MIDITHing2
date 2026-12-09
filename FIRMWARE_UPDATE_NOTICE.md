@@ -34,7 +34,7 @@ end, after the commit text, and its layout version is now **2**.
    replace any copies you made.
 
 **What does not change:** the request, the connect sequence, `firmwareStatus()` and
-`latest.json`. Do not compare chip numbers or require a known one.
+`version.json`. Do not compare chip numbers or require a known one.
 
 **Two limits:**
 
@@ -45,12 +45,25 @@ end, after the commit text, and its layout version is now **2**.
 
 The reply has been checked on RP2350, RP2354 and Teensy 4.0 boards.
 
+## Changed 2026-12-09: the page reads the release's `version.json`
+
+**Read this if you saw an earlier version of this document.** The rest already includes it.
+
+- There is no hand-edited `latest.json`. The page reads `firmware/version.json`, the file
+  the release workflow attaches to each GitHub release, copied to the server unchanged
+  with the release's firmware files (section 3).
+- The download file name is derived from the version, the same way `release_info.py`
+  names the files.
+- No release notes link: `version.json` has none.
+- Firmware up to 1.3 RC1 answers the Identity Request with `0x7F` in the device number
+  byte; the editor must ignore it (section 2).
+
 ## What to build
 
 This covers **detecting** the firmware version and telling the user about updates.
 [FIRMWARE_UPLOAD_PLAN.md](FIRMWARE_UPLOAD_PLAN.md) covers **installing** them from the
-page. The `latest.json` format and the folder it lives in are the ones defined there
-(section 2.1). Until the uploader exists, the notice offers a download link.
+page. Both read the release's `version.json` from `firmware/` (section 3). Until the
+uploader exists, the notice offers a download link.
 
 When a module connects, the editor should:
 
@@ -74,8 +87,9 @@ The Identity Reply the editor already reads carries `THING_mode` (byte 6).
 | 2 | MIDIThing v2 (Teensy 4.0) | `MIDIThing2_v<version>.hex` |
 | 3 | `MIDITHINGY` Teensy build | nothing; any file has to be built by hand |
 
-**Offer an update only to a `THING_mode` listed in `latest.json`.** The file names come
-from `latest.json`, so the page does not depend on how the workflow names them.
+**Offer an update only to `THING_mode` 2 and 4,** the modules the workflow builds. The
+page derives their file names from the version (section 3), so a change to the workflow's
+naming (`.github/scripts/release_info.py`) must be made in the page too.
 
 > ### ⚠ RP2350 boards
 >
@@ -177,8 +191,13 @@ The upload plan's Firmware section lets the user pick the module by hand in the 
 For this, `sendIdentityRequest()` (`sysexMgt.js:172-217`) must tell its callback whether a
 reply really arrived, since the callback also runs from the 500 ms fallback timer: call
 `cb(thingMode)` from the reply handler and `cb(null)` from the timer and the "no output"
-path. The `THING_mode` is needed to pick the `latest.json` entry when old firmware sends
-no firmware info.
+path. The `THING_mode` is needed to pick the release file when old firmware sends no
+firmware info.
+
+**Old firmware's Identity Reply.** Up to 1.3 RC1 the firmware puts `0x7F` ("disregard
+channel") in the device number byte. Taking it as device 7 makes the editor drop every
+later reply from device 0, so no ports are shown. Ignore a value above 7 and keep the
+device number estimated from the device name; that firmware has no device numbers.
 
 Keep these two existing guarantees:
 
@@ -191,30 +210,36 @@ Clear the shown version and any notice at the start of each connect.
 
 ## 3. Deciding whether to show an update
 
-### `latest.json`
+### `version.json`
 
-`src/firmware/latest.json`, in the format of the upload plan: one version for all modules,
-and the file for each `THING_mode` under `models`. The GitHub API cannot be used while the
-firmware repository is private.
+`src/firmware/version.json`: the file the release workflow attaches to the GitHub release
+(`.github/scripts/version_json.py`), copied unchanged. One version for all modules. The
+GitHub API cannot be used while the firmware repository is private.
 
 ```json
-{
-  "version": { "major": 1, "minor": 4, "label": "", "build": 950, "commit": "4d5e6f7" },
-  "date": "2027-01-15",
-  "notes": "Short text, or a link to the release notes",
-  "models": {
-    "2": { "file": "MIDIThing2_v1.4.hex",        "size": 249856, "sha256": "..." },
-    "4": { "file": "MidiThingyRP_2354_v1.4.uf2", "size": 612352, "sha256": "..." }
-  }
-}
+{"major": 1, "minor": 3, "label": "RC8", "build": 848, "commit": "0d9a558"}
 ```
 
-- The version to compare with is `version`, but only if `models[THING_mode]` exists:
-  `const latest = json.models?.[thingMode] ? json.version : undefined;`
-- The download link is `new URL(json.models[thingMode].file, latestJsonUrl)`.
+**Publishing a release on the website:** copy `version.json` and the release's firmware
+files into `firmware/`, unchanged. Upload the firmware files first and `version.json`
+last, so the page never links to a file that isn't there yet.
+
+```
+/firmware/version.json
+/firmware/MIDIThing2_v1.3-RC8.hex
+/firmware/MidiThingyRP_2354_v1.3-RC8.uf2
+```
+
+- The file name is derived from the version as `release_info.py` does it:
+  `<prefix>_v<major>.<minor>[-<label>].<ext>`, with the label's characters other than
+  `A-Z a-z 0-9 _ -` replaced by `_` and `_`/`-` trimmed from both ends. Prefix and extension:
+  `MIDIThing2` / `.hex` for `THING_mode` 2, `MidiThingyRP_2354` / `.uf2` for 4.
+- The version to compare with is the whole file, but only for `THING_mode` 2 and 4.
+- The download link is `new URL(fileName, versionJsonUrl)`.
 - Fetch with `{ cache: 'no-store' }`. The no-cache rule in `src/.htaccess` only covers
   `.js` and `.css`.
-- No file, invalid JSON, or no model entry: **show no notice**. The version display still
+- No file, invalid JSON (no integer `major`/`minor`), or another `THING_mode`: **show no
+  notice**. The version display still
   works.
 - **Publish only a release that answers command 27.** Otherwise modules running it would
   be told they are out of date forever.
@@ -223,7 +248,7 @@ firmware repository is private.
 
 ```js
 // info: decoded reply, or null for firmware without command 27
-// latest: json.version if json.models has this THING_mode, else undefined
+// latest: version.json if the release has a file for this THING_mode, else undefined
 function firmwareStatus(info, latest) {
   if (info && info.commit.endsWith('-dirty')) return 'development';
   if (!latest) return 'unknown';
@@ -247,7 +272,7 @@ number is what orders `1.3 RC1` before `1.3 RC8`.
 - **Version:** `<major>.<minor>[ <label>] (<commit>)`, e.g. `1.3 RC8 (0a1b2c3)` or
   `1.4 (4d5e6f7)`. Put it in its own element: `activateMidiThingy()` rewrites `#title` on
   every connect and window resize.
-- **Update notice:** latest version, download link, release notes link, and the RP2350
+- **Update notice:** latest version, download link, and the RP2350
   warning for mode 4 (no download link for chip 1, see above). It should not block the page, so avoid `showModal()`; the stale-files
   warning in `index.php` is a good model for how it behaves (non-blocking, closable),
   **but not for where it goes**. That warning is pinned to the bottom centre of the window
@@ -318,9 +343,7 @@ In each pair the first message is the Identity Reply, the second the firmware in
 
 ### With simulated replies
 
-`models` lists `THING_mode` 2 and 4.
-
-| Reply | `latest.json` version | Expected |
+| Reply | `version.json` | Expected |
 |---|---|---|
 | A | 1.4, build 950 | Update notice, with the RP2350 warning |
 | A | 1.3, build 950 | Update notice (same version, older build) |
@@ -338,16 +361,17 @@ In each pair the first message is the Identity Reply, the second the firmware in
 
 ### On hardware
 
-- New firmware: version shown, no notice when it matches `latest.json`.
-- Old firmware: notice appears, configuration still loads. The module may flash its
+- New firmware: version shown, no notice when it matches `version.json`.
+- Old firmware: notice appears, configuration still loads (also with 1.2 and 1.3 RC1,
+  which send `0x7F` in the Identity Reply). The module may flash its
   "unrecognised SysEx" LED once; that is expected.
 - Two modules connected: switching between them updates the version and notice.
 
 ## Needed from the firmware/release team
 
 - Who uploads releases to the server (upload plan, section 6).
-- The `version` block for `latest.json`: copy it from the `version.json` attached to the
-  GitHub release.
+- For each release, `version.json` and the firmware files copied from the GitHub release
+  to the server (section 3).
 - Installation instructions to link from the notice, one for the `.uf2` and one for the
   `.hex`.
 - The User Manual link, still a placeholder in the Credits text.

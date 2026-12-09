@@ -5,7 +5,7 @@
 > **Part 1:** MIDI Thing V2 (Teensy 4.0), sections 3–7
 > **Part 2:** RP2354 modules (MidiThingyRP), section 8
 > **Builds on:** [FIRMWARE_UPDATE_NOTICE.md](FIRMWARE_UPDATE_NOTICE.md), which covers
-> **detecting** the firmware version (command 27, connect sequence, `latest.json`,
+> **detecting** the firmware version (command 27, connect sequence, `version.json`,
 > `firmwareStatus()`) and the update notice. This plan covers **installing** the update
 > from the page. Where the two disagree, the notice wins, except for the RP2350 rule
 > below, which is proposed as a change to the notice.
@@ -72,12 +72,12 @@ A new **FIRMWARE** card in `src/includes/global_settings.php`, in the right colu
   Thing V2, 4 = MIDI Thingy) and the running firmware from the notice's
   `decodeFirmwareInfo()`, in the notice's format (section 4 there). Firmware without
   command 27 shows the model only.
-- **Latest:** `version` from `firmware/latest.json` (section 2.1), only if
-  `models[THING_mode]` exists. Highlighted when the notice's `firmwareStatus()` returns
+- **Latest:** the version in `firmware/version.json` (section 2.1), only for `THING_mode`
+  2 and 4. Highlighted when the notice's `firmwareStatus()` returns
   `'update'`.
-- **Update to latest:** uses this model's file from `latest.json`, with the size and
-  checksum check. Hidden when the model has no entry in `latest.json` and for RP2350
-  boards (rule at the top). Available when the module is current too, to reinstall.
+- **Update to latest:** uses this model's file from the release (section 2.1), with the
+  size and checksum check when `version.json` has them. Hidden for other modules and for
+  RP2350 boards (rule at the top). Available when the module is current too, to reinstall.
 - **Upload file…:** opens a file picker for a firmware file on the user's computer.
   - Accept only the type that matches the connected module: `.hex` for MIDI Thing V2,
     `.uf2` for MIDI Thingy. A wrong type is refused with a clear message.
@@ -92,7 +92,7 @@ A new **FIRMWARE** card in `src/includes/global_settings.php`, in the right colu
   - Show progress and errors in the card. At the end, a **Reload editor** button.
 - **Disabled, with the reason as a tooltip, when:** no module is identified (no Identity
   Reply); the browser lacks the needed APIs (only Chrome and Edge have them);
-  `latest.json` can't be loaded (only **Update to latest**). **Open point:** the notice
+  `version.json` can't be loaded (only **Update to latest**). **Open point:** the notice
   expects this plan to let the user pick the module by hand when there is no Identity
   Reply (section 4), while section 3.3 says never let the user choose. To settle with
   the firmware developer; the first card simply stays disabled.
@@ -106,90 +106,82 @@ A new **FIRMWARE** card in `src/includes/global_settings.php`, in the right colu
 
 Two phases:
 
-- **Phase 1 (start here): manual.** Whoever makes a release uploads the firmware files
-  and a hand-edited `latest.json` to the web server.
+- **Phase 1 (start here): manual.** Whoever makes a release copies the GitHub release's
+  `version.json` and firmware files, unchanged, to the web server.
 - **Phase 2 (future): automatic.** The server picks up the latest GitHub release by
   itself (section 2.2).
 
-**The page reads one URL, `firmware/latest.json`, in the same format in both phases.**
-Moving to phase 2 changes the server only, not the page.
+**The page reads one URL, `firmware/version.json`, in the same format in both phases,**
+and finds the firmware files next to it. Moving to phase 2 changes the server only, not
+the page. Same file and rules as the notice (section 3 there).
 
 ### 2.1 Phase 1: manual upload
 
-**Files on the server**, folder `src/firmware/` (served as `/firmware/`):
+**Files on the server**, folder `src/firmware/` (served as `/firmware/`), all three taken
+unchanged from the GitHub release:
 
 ```
-/firmware/latest.json
-/firmware/MIDIThing2_v1.4.hex
-/firmware/MidiThingyRP_2354_v1.4.uf2
+/firmware/version.json
+/firmware/MIDIThing2_v1.3-RC8.hex
+/firmware/MidiThingyRP_2354_v1.3-RC8.uf2
 ```
 
-The page downloads from its own domain, so there are no cross-site (CORS) issues. It
-resolves each `file` relative to the `latest.json` URL
-(`new URL(entry.file, latestJsonUrl)`), so phase 2 can use a different file URL without
-a page change.
-
-**`latest.json` format.** Teensy and RP firmware move forward together: **every release
-has one version shared by all modules**, built from the same commit. So the version,
-date and notes appear once, and `models` (keyed by `THING_mode`) only lists each module's
-file:
+**`version.json`** is written by the release workflow (`.github/scripts/version_json.py`):
+the version all modules report, since **every release has one version shared by all
+modules**, built from the same commit. The workflow refuses to build if the two firmware
+files don't report the same version, build and commit.
 
 ```json
-{
-  "version": { "major": 1, "minor": 4, "label": "", "build": 812, "commit": "93c7416a" },
-  "date": "2027-01-15",
-  "notes": "Short text shown to the user, or a link to the release notes",
-  "models": {
-    "2": { "file": "MIDIThing2_v1.4.hex",        "size": 249856, "sha256": "3f1c…" },
-    "4": { "file": "MidiThingyRP_2354_v1.4.uf2", "size": 612352, "sha256": "…" }
-  }
-}
+{"major": 1, "minor": 3, "label": "RC8", "build": 848, "commit": "0d9a558"}
 ```
 
-As in the notice (section 3 there), `models` lists only the modules the release workflow
-builds: 2 (MIDI Thing V2) and 4 (MIDI Thingy, RP2354). There is no entry for RP2350
-boards.
+**File names** are derived from it the way the workflow names them
+(`.github/scripts/release_info.py`): `<prefix>_v<major>.<minor>[-<label>].<ext>`, with
+`MIDIThing2` / `.hex` for `THING_mode` 2 and `MidiThingyRP_2354` / `.uf2` for 4 (notice,
+section 3, for the exact rule). The page resolves the name relative to the
+`version.json` URL, so phase 2 can serve the files from elsewhere without a page change.
+The version is in every name, so a new release never overwrites a file a user might be
+downloading, and old files stay available.
 
 **Only these two modules get updates.** Any other `THING_mode`, such as the old
 MIDIThingy Teensy hardware (3), gets no firmware card actions at all: the card shows the
-module and version only.
+module and version only. There is no file for RP2350 boards.
 
-`version` holds the build's own values: copy it from the `version.json` attached to the
-GitHub release (notice, "Needed from the firmware/release team"). Building by hand, the
-build prints them in its log: `Firmware version: 1.4, build 812, commit 93c7416a`. **Both
-builds must print the same line**: build every module from the same clean checkout. A different
-`build` or `commit`, or a `-dirty` suffix, means the files don't come from one commit, so
-don't upload them.
+**Size and checksum: proposed addition to the release workflow.** `version.json` doesn't
+carry them yet, so the page can't tell a truncated upload, or a file replaced by
+mistake, from the real one. Proposal for `version_json.py`: add each firmware file's size
+and SHA-256, keyed by file name, with the version fields unchanged so the notice keeps
+working:
 
-The page checks `size` and `sha256` (`crypto.subtle.digest`) on the downloaded file and
-refuses to continue if either doesn't match. That catches a truncated upload, or a file
-replaced without updating `latest.json`.
+```json
+{"major": 1, "minor": 3, "label": "RC8", "build": 848, "commit": "0d9a558",
+ "files": {"MIDIThing2_v1.3-RC8.hex":        {"size": 702861, "sha256": "..."},
+           "MidiThingyRP_2354_v1.3-RC8.uf2": {"size": 587776, "sha256": "..."}}}
+```
+
+The page checks `size` and `sha256` (`crypto.subtle.digest`) on the downloaded file when
+`files` has an entry for it and refuses to continue if either doesn't match. Without it,
+**Update to latest** relies on the image checks alone (Teensy: section 3.3; RP: section
+8.3, plus the read-back verify in 8.4).
 
 **Release procedure:**
 
-1. Take the files from the GitHub release. Building by hand instead:
-   `pio run -e MIDITHING_V2_b4`, `-e MidiThingyRP_2354`; the files are
-   `.pio/build/<env>/firmware.hex` (Teensy) and `firmware.uf2` (RP).
-2. Keep, or give them, the release names `<Model>_v<version>.<ext>`:
-   `MIDIThing2_v1.4.hex`, `MidiThingyRP_2354_v1.4.uf2`. **The version must be in the name,** so a new release
-   never overwrites a file a user might be downloading, and old files stay available.
-3. Get size and checksum: `sha256sum <file>` and `stat -c %s <file>` (Git Bash).
-4. Edit `latest.json`.
-5. Upload the **firmware files first and `latest.json` last**, so the page never points at
-   a file that isn't there yet.
-6. Open the website and check that the Firmware section shows the new version. Update one
+1. Download `version.json` and the two firmware files from the GitHub release.
+   Don't rename or edit them.
+2. Upload the **firmware files first and `version.json` last**, so the page never points
+   at a file that isn't there yet.
+3. Open the website and check that the Firmware card shows the new version. Update one
    module of each type.
 
-**Caching:** the page fetches `latest.json` with `cache: 'no-store'` (and the server should
-send `Cache-Control: no-cache` for it), so users see a new release immediately. Firmware
-files can be cached forever, since their names never change content.
+Publish only a release that answers the firmware version query (command 27, notice
+section 3); otherwise modules running it would be told they are out of date forever.
 
-**Rollback:** put the previous entry back in `latest.json`. The old files are still on the
-server.
+**Caching:** the page fetches `version.json` with `cache: 'no-store'` (and the server
+should send `Cache-Control: no-cache` for it), so users see a new release immediately.
+Firmware files can be cached forever, since their names never change content.
 
-A small script that builds all modules and writes `latest.json` (steps 1–4) would remove
-most of the manual work and the copy-paste risk. It can be added to the firmware repo
-later; phase 2 makes it unnecessary.
+**Rollback:** upload the previous release's `version.json` again. Its firmware files are
+still on the server.
 
 ### 2.2 Phase 2 (future): latest release grabbed from GitHub
 
@@ -207,15 +199,9 @@ already builds and attaches (notice, "Which modules get updates"):
 | `MidiThingyRP_2354` | 4 | `MidiThingyRP_2354_v1.4.uf2` |
 | *(all)* | | `version.json` |
 
-- The server finds each module's file with `^(MIDIThing2|MidiThingyRP_2354)_v` and maps
-  the prefix to `THING_mode`.
 - `version.json` carries what the GitHub release data doesn't: the firmware's own
-  version fields (firmware plan, section 3), so the website can compare them with what
-  the module reports:
-
-  ```json
-  { "major": 1, "minor": 4, "label": "", "build": 812, "commit": "93c7416a" }
-  ```
+  version fields, so the website can compare them with what the module reports
+  (section 2.1).
 
 **Which release users get:** GitHub's "latest release" skips drafts and releases marked
 **pre-release**. Publish RCs and test builds as pre-releases: they stay downloadable from
@@ -241,13 +227,14 @@ public.
 
 `src/firmware/latest.php`:
 
-- **Returns exactly the phase 1 `latest.json` format** (section 2.1), built from
-  `https://api.github.com/repos/xustafu/MidiThing2/releases/latest` and that release's
-  `version.json`. `date` comes from the release's publish date, `notes` from its text.
-  A server rewrite rule maps `firmware/latest.json` to `latest.php`, so the page keeps
+- **Returns the latest release's `version.json`** (section 2.1), from
+  `https://api.github.com/repos/xustafu/MidiThing2/releases/latest`. If the release has no
+  `files` block yet, it can add one from GitHub's `size` and `digest` for each asset.
+  A server rewrite rule maps `firmware/version.json` to `latest.php`, so the page keeps
   the same URL.
-- **`file`** entries point to `latest.php?model=2` etc., which serves the firmware file
-  itself from the website's own domain.
+- **Firmware files:** a second rewrite rule sends `firmware/<name>.hex|.uf2` that don't
+  exist on disk to `latest.php?file=<name>`, which serves the release asset of that name
+  from the website's own domain. The page's derived names keep working unchanged.
 - **Cache on disk.** Release info: about 10 minutes. Unauthenticated GitHub requests are
   limited to 60 per hour per server IP, so the cache keeps us far below that however
   many users visit. Files: downloaded once per release (key = asset id) and kept.
@@ -399,8 +386,8 @@ Don't send any MIDI to the module during steps 3–4.
 | `src/js/firmware/firmwareSection.js` | UI: buttons, steps, progress, errors. Chooses the loader from `THING_mode`, reads the version and status from the notice's code, applies the silent RP2350 rule (top of this plan). First drives the Global-screen card, later the full section |
 | `src/includes/global_settings.php` | First version: the FIRMWARE card markup (section 1.1) |
 | `src/includes/firmware.php` | Later: dedicated section markup, if the final design needs one |
-| `src/firmware/latest.json` + firmware files | Phase 1: uploaded by hand (section 2.1) |
-| `src/firmware/latest.php` | Phase 2 (future): latest GitHub release, same JSON format, cached (section 2.2.3) |
+| `src/firmware/version.json` + firmware files | Phase 1: copied from the GitHub release (section 2.1); not kept in git |
+| `src/firmware/latest.php` | Phase 2 (future): latest GitHub release as `version.json` + its files, cached (section 2.2.3) |
 
 **Fitting the site's cache-busting** (`includes/build.php`, commit `48d2fe9`):
 
@@ -409,7 +396,7 @@ Don't send any MIDI to the module during steps 3–4.
 - Load `firmwareSection.js` from `index.php` through `mt_asset()`, like the other entry
   modules, and add it to the imports in `js/bootCheck.js`. Otherwise a failure to load it
   wouldn't trigger the "editor did not load correctly" notice.
-- Firmware files and `latest.json` in `src/firmware/` are neither `.js` nor `.css`, so
+- Firmware files and `version.json` in `src/firmware/` are neither `.js` nor `.css`, so
   uploading a firmware release doesn't change the build id or show the "newer version of
   the editor" notice. That's intended: a firmware release isn't an editor update.
 - The hardcoded versions in the banner and Credits are removed as part of the notice's
@@ -424,7 +411,7 @@ a reference, not copied. TyTools is public domain and can be ported freely.
 ## 6. Open points
 
 1. **Phase 1:** who uploads releases to the server, and how (FTP, hosting panel...).
-   Whether the server can send `Cache-Control: no-cache` for `latest.json` (otherwise the
+   Whether the server can send `Cache-Control: no-cache` for `version.json` (otherwise the
    page's `no-store` fetch is enough for most browsers).
 2. **Phase 2 (later):** needs `xustafu/MidiThing2` public (no token), and PHP that can
    make outbound HTTPS requests with a writable cache folder (section 2.2.3).
@@ -437,6 +424,9 @@ a reference, not copied. TyTools is public domain and can be ported freely.
    warning for production units (top of this plan) and update the notice to match.
 6. **Hardware checks** (one Teensy module): report size accepted by WebHID (3.4), saves
    survive an update (3.6), the 134-baud reboot works from Chrome on Windows and macOS.
+7. **Size and checksum in `version.json`:** proposed `files` block for the release
+   workflow's `version_json.py` (section 2.1). To agree with the firmware developer before
+   **Update to latest** is built.
 
 ---
 
@@ -449,9 +439,9 @@ a reference, not copied. TyTools is public domain and can be ported freely.
 3. `flash()` + `boot()`. Test: update to a different build, check its version after
    reload. Pull the cable mid-upload, reopen the page, recover via "already in update
    mode".
-4. `src/firmware/latest.json` + first manual upload (section 2.1). Test: the page shows
-   the version; a wrong `sha256` or `size` in `latest.json` stops the update before the
-   module is touched; a model missing from `models` gets no update offer.
+4. First manual upload of a release (section 2.1). Test: the page shows the version; with
+   a `files` block, a wrong `sha256` or `size` stops the update before the module is
+   touched; a module other than 2 and 4 gets no update offer.
 5. Firmware card in the Global screen (section 1.1), both buttons, full flow on Chrome
    and Edge, Windows and macOS. Test **Upload file…** with a `.uf2` on a Teensy module
    (refused). With the notice's sample replies: B shows the version and **Update to
@@ -459,10 +449,9 @@ a reference, not copied. TyTools is public domain and can be ported freely.
 
 **Phase 2 (later):**
 
-6. Release workflow: all module builds + `version.json` attached to the release. Test
-   with a test tag published as pre-release: it must **not** show up in `latest.php`;
-   then un-mark it and check it does.
-7. `latest.php` + rewrite rule: same JSON as phase 1, file serving, caches, checksum
+6. Release workflow: done (both modules + `version.json`). Test with a tag published as
+   pre-release: it must **not** show up in `latest.php`; then un-mark it and check it does.
+7. `latest.php` + rewrite rules: same `version.json` as phase 1, file serving, caches, checksum
    check. Test: the page works unchanged; two page loads within 10 minutes make one
    GitHub request; with GitHub unreachable (e.g. wrong API host) the cached release is
    still served.
@@ -471,7 +460,7 @@ a reference, not copied. TyTools is public domain and can be ported freely.
 
 ## 8. Part 2: RP2354 (MidiThingyRP)
 
-Same card, same buttons, same `latest.json` (model `4`). Different reboot, bootloader and
+Same card, same buttons, same `version.json` (`THING_mode` 4). Different reboot, bootloader and
 file format. Everything marked "checked" below was verified on 2026-12-07 on this
 project's hardware, build output or the official Pico SDK / picotool sources.
 
