@@ -211,7 +211,11 @@ export function onSysexReceive(msg) {
       const devNum    = msg.data[2]; // seChannel = usbDeviceNumber (raw byte, not packed)
       const thingMode = msg.data[6]; // fam1 = THING_mode (firmware compile-time constant, varies per build)
       if (LogRcvdSysex) console.log("Identity reply: device", devNum, "THING_mode", thingMode);
-      setTargetDevNum(devNum);
+      // Firmware up to 1.3 RC1 replies with seChannel = 0x7F ("disregard channel"), not its
+      // USB device number. Taking that as device 7 made every later reply from device 0 be
+      // dropped by the filter below: no ports shown. Such firmware has no device numbers at
+      // all, so keep the estimate from the device name.
+      if (devNum <= 7) setTargetDevNum(devNum);
       setModuleBase(0x08 | (thingMode & 0x07)); // bit3=msgType=1, bits[2:0]=moduleID
       if (_identityFallbackTimer) { clearTimeout(_identityFallbackTimer); _identityFallbackTimer = null; }
       const cb = _identityReplyCallback;
